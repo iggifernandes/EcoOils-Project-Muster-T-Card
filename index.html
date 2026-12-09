@@ -65,7 +65,7 @@ nav#tabs button.on{color:var(--red);border-bottom-color:var(--red)}
 
 .st{display:inline-block;padding:2px 8px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#fff}.st.ok{background:#2e7d32}.st.wait{background:#b26a00}
 .qrbox{display:flex;gap:14px;align-items:center;flex-wrap:wrap}.qrbox img{width:150px;height:150px;image-rendering:pixelated;border:1px solid var(--line)}.qrbox code{font-size:12px;word-break:break-all}
-#checkin .lbox select,#checkin .lbox input{width:100%;margin-top:6px}
+#checkin .lbox select,#checkin .lbox input{width:100%;margin-top:6px;box-sizing:border-box}
 /* ---------- T CARD (all sizes in cm) ---------- */
 .tcard{position:relative;font-family:'Jost',Arial,sans-serif;color:#111}
 .tcard svg.outline{position:absolute;overflow:visible;pointer-events:none}
@@ -115,7 +115,7 @@ nav#tabs button.on{color:var(--red);border-bottom-color:var(--red)}
     <small data-i="sub">Live plant entry · Muster count</small>
   </div>
   <div class="topright">
-    <div class="ver">v1.4.0</div>
+    <div class="ver">v1.5.0</div>
     <div class="lang"><button data-l="en">EN</button><button data-l="id">ID</button><button data-l="ms">MS</button></div>
     <div class="ver" id="who"></div>
   </div>
@@ -201,15 +201,16 @@ nav#tabs button.on{color:var(--red);border-bottom-color:var(--red)}
       <div><label data-i="idno">Identity number</label><input id="iId" maxlength="20" autocomplete="off"></div>
       <div><label data-i="contractor">Contractor</label><select id="iCon"><option>PT. ECOOILS</option><option>PT. GSB</option><option>PT. KKS</option><option>PT. WEN</option><option>PT. PBS</option><option>PT. SOS</option></select></div>
     </div>
+    <label data-i="craft">Craft</label><select id="iCraft"></select><input id="iCraftOther" style="display:none;margin-top:6px;text-transform:uppercase" maxlength="28" data-ph="craft">
     <label data-i="induct">Live Plant induction completed</label><input id="iDate" type="date">
     <div><button class="btn" id="iSave" data-i="iSignBtn">Sign off as completed</button><button class="btn alt" id="iClear" data-i="clear">Clear form</button></div>
     <div class="warnbox" data-i="iNote">Sign off only after you have seen the person pass the Microsoft induction assessment. Only signed-off people can be given a T-Card.</div>
   </div>
   <div class="panel" id="iQrPanel"><h2 data-i="iQr">Induction check-in QR</h2>
-    <div class="qrbox"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAVgAAAFYAQAAAAA+F9ntAAACK0lEQVR42u2aMQ5bMQxDyaL3vzI7iJKdokNrZSuTIT/fmh4MmqJF4a8/P5Da1Kb2f6r9CYD1KAoUCEAEIIA6q2H2yhdCUWaLMWHOoGY1zJ5rSZpz/frBW9erYbastTwIhAiF2ZdrSZVWiKUUYph9Q3+9V0WgBFcgCPX7MHuuhaSRhz9/py7M/r2W+u2PrYNAEfpYDrM3vja9txRcr4t0/O/KnwkSoNJdsomrnFrhDbPV+UaIYslC0aX9g7yhw+yNb3UTYv3YnZUD/lCPMHurZZ1nbtxgF1ytRnVx5THC7PV8q2SnzEN3bzwpj4+9MHvUh2Z7GTKrQ6kx4h9W+tC295IHiXQzR1kgwuyxlmiBqAONrPjsGAiG2cafVeQgx2cTOxCXCofZc/4gdfoAi4P/9Hsp+cOqVu2CvV+dPlg24n+/kT/YqdFKMagnlQizx/yM3SAP2RHgchSM/i7zSXbAfkGdCyPLRJg9+oeza8XTT0z0SzvjMHv2Z3NVPGHZyc8UZsv+DRiTNjv2thDxD9jOP/j2GGLfENE7mZAnIMLssVY9VNJBsDqJ6CA4+rvLJztPx3QU56pzLHCYvd5faKZ31Gcdz/BDxzxhtpufvKcndbkIL4XZdn7ydHNkHXTENcMTZsv5SSc87EhdZyn+YddfwP0xZcGdnYuO3sNsWSv6WuijOx68Ybacn/SF5gzvlFvL/MPa/wLXtK/uXI2oqR7FP3xhfjLMUpva1F6fXyJSP5bX17jlAAAAAElFTkSuQmCC" alt="QR"><div><div data-i="iQrHint">People scan this first: they enter name, ID and company here, then continue to the Microsoft assessment.</div><code id="iLink"></code></div></div>
+    <div class="qrbox"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAVgAAAFYAQAAAAA+F9ntAAACK0lEQVR42u2aMQ5bMQxDyaL3vzI7iJKdokNrZSuTIT/fmh4MmqJF4a8/P5Da1Kb2f6r9CYD1KAoUCEAEIIA6q2H2yhdCUWaLMWHOoGY1zJ5rSZpz/frBW9erYbastTwIhAiF2ZdrSZVWiKUUYph9Q3+9V0WgBFcgCPX7MHuuhaSRhz9/py7M/r2W+u2PrYNAEfpYDrM3vja9txRcr4t0/O/KnwkSoNJdsomrnFrhDbPV+UaIYslC0aX9g7yhw+yNb3UTYv3YnZUD/lCPMHurZZ1nbtxgF1ytRnVx5THC7PV8q2SnzEN3bzwpj4+9MHvUh2Z7GTKrQ6kx4h9W+tC295IHiXQzR1kgwuyxlmiBqAONrPjsGAiG2cafVeQgx2cTOxCXCofZc/4gdfoAi4P/9Hsp+cOqVu2CvV+dPlg24n+/kT/YqdFKMagnlQizx/yM3SAP2RHgchSM/i7zSXbAfkGdCyPLRJg9+oeza8XTT0z0SzvjMHv2Z3NVPGHZyc8UZsv+DRiTNjv2thDxD9jOP/j2GGLfENE7mZAnIMLssVY9VNJBsDqJ6CA4+rvLJztPx3QU56pzLHCYvd5faKZ31Gcdz/BDxzxhtpufvKcndbkIL4XZdn7ydHNkHXTENcMTZsv5SSc87EhdZyn+YddfwP0xZcGdnYuO3sNsWSv6WuijOx68Ybacn/SF5gzvlFvL/MPa/wLXtK/uXI2oqR7FP3xhfjLMUpva1F6fXyJSP5bX17jlAAAAAElFTkSuQmCC" alt="QR"><div><div data-i="iQrHint">People scan this first: they enter name, ID, craft and company here, then continue to the Microsoft assessment.</div><code id="iLink"></code></div></div>
   </div>
   <div class="panel full"><h2 data-i="iRoster">Induction roster</h2>
-    <div class="tblwrap"><table><thead><tr><th data-i="name">Name</th><th data-i="idno">Identity number</th><th data-i="contractor">Contractor</th><th data-i="iStatus">Status</th><th data-i="induct">Live Plant induction completed</th><th data-i="iTrainer">Signed off by</th><th></th></tr></thead><tbody id="iRows"></tbody></table></div>
+    <div class="tblwrap"><table><thead><tr><th data-i="name">Name</th><th data-i="idno">Identity number</th><th data-i="craft">Craft</th><th data-i="contractor">Contractor</th><th data-i="iStatus">Status</th><th data-i="induct">Live Plant induction completed</th><th data-i="iTrainer">Signed off by</th><th></th></tr></thead><tbody id="iRows"></tbody></table></div>
   </div>
 </div></section>
 <section id="admin" class="pane" style="display:none"><div class="wrap">
@@ -234,6 +235,8 @@ nav#tabs button.on{color:var(--red);border-bottom-color:var(--red)}
   <p id="ciMsg" data-i="ciHint">Enter your details, then continue to the induction assessment.</p>
   <input id="ciName" maxlength="40" autocomplete="name" data-ph="name">
   <input id="ciId" maxlength="20" autocomplete="off" data-ph="idno">
+  <select id="ciCraft"></select>
+  <input id="ciCraftOther" style="display:none;text-transform:uppercase" maxlength="28" data-ph="craft">
   <select id="ciCon"><option>PT. ECOOILS</option><option>PT. GSB</option><option>PT. KKS</option><option>PT. WEN</option><option>PT. PBS</option><option>PT. SOS</option></select>
   <button class="btn" id="ciGo" data-i="ciGo">Continue to assessment</button>
   <a id="ciLink" class="btn" style="display:none;text-decoration:none;display:none" data-i="ciOpen">Open the assessment</a>
@@ -251,7 +254,7 @@ nav#tabs button.on{color:var(--red);border-bottom-color:var(--red)}
 <div id="printArea"></div>
 
 <script>
-const VERSION='1.4.0';
+const VERSION='1.5.0';
 const API_URL='https://script.google.com/macros/s/AKfycbylLD6vdPWfkG-jFpBuVrCJ_Daf_DeRC7CWqS4pl2e1is6WNYHhu20Gn0KNlkvGE1NO/exec'; // Apps Script web app
 const I18N={
 en:{tabcards:'Cards',tabdash:'Dashboard',tabadmin:'Admin',dByCo:'Members by contractor',dByCraft:'Members by craft',dAttention:'Needs attention (missing photo or induction date)',dNone:'Nothing yet',dTotal:'Total cards',dPhoto:'With photo',dDate:'With induction date',dMissP:'no photo',dMissD:'no induction date',aAdd:'Add or edit a user',aEmail:'Email',aRole:'Role',aIC:'IC user',aAdmin:'Admin',aSave:'Save user',aUsers:'Users',aMembers:'Members',aNote:"IC users see and enter only their own contractor's members. Admins see everything. New users sign in with an emailed code.",aNeed:'Email and name are required.',aConfirm:'Remove this user?',loginhint:'Sign in with your email. We will send a 6-digit code.',sendcode:'Send code',signin:'Sign in',signout:'Sign out',codesent:'Code sent. Enter the 6 digits from your email.',saving:'Saving…',colt:'',title:'Muster T-Card',sub:'Live plant entry · Muster count',newcard:'Card details',name:'Name',craft:'Craft',contractor:'Contractor',other:'Other',idno:'Identity number',induct:'Live Plant induction completed',photo:'Photo',drophint:'Drag & drop a photo here, or tap +',save:'Save card',clear:'Clear form',geomt:'T-board geometry (cm)',gap:'Board slot gap',lam:'Lamination margin (each side)',ov:'Top bar overhang (each side)',clearance:'Total clearance in slot',barh:'Top bar height (paper)',stemh:'Stem height (paper)',preview:'Live preview (actual size when printed)',roster:'Cards & muster count',printcards:'Print T-cards (A4)',printmuster:'Print muster count sheet',export:'Export CSV',import:'Import CSV',induct2:'Induction',note:'Tick cards to print only those; with none ticked, all cards print. Print at 100% / Actual size, A4, margins none.',edit:'Edit',del:'Delete',total:'Total cards',needname:'Name, craft, contractor and ID number are required.',confirmdel:'Delete this card?',mt:'Muster count sheet',mdate:'Date',marea:'Area / Muster point',present:'Present',missing:'Missing',cardsissued:'Cards issued',counted:'Counted at muster point',cmp:'Checked by (HSSE / Marshal)',sign:'Signature',phone:'No mobile phones',ne:'No non-Ex items incl. lighters',smoke:'No smoking',block:'No smoking in Block 6A',tdim:'Stem',tdim2:'Top bar',fit:'Fits slot'},
@@ -259,9 +262,9 @@ id:{tabcards:'Kartu',tabdash:'Dasbor',tabadmin:'Admin',dByCo:'Anggota per kontra
 ms:{tabcards:'Kad',tabdash:'Papan pemuka',tabadmin:'Admin',dByCo:'Ahli mengikut kontraktor',dByCraft:'Ahli mengikut kemahiran',dAttention:'Perlu perhatian (tiada foto atau tarikh induksi)',dNone:'Belum ada',dTotal:'Jumlah kad',dPhoto:'Dengan foto',dDate:'Dengan tarikh induksi',dMissP:'tiada foto',dMissD:'tiada tarikh induksi',aAdd:'Tambah atau ubah pengguna',aEmail:'E-mel',aRole:'Peranan',aIC:'Pengguna IC',aAdmin:'Admin',aSave:'Simpan pengguna',aUsers:'Pengguna',aMembers:'Ahli',aNote:'Pengguna IC hanya melihat dan mengisi ahli kontraktor sendiri. Admin melihat semua. Pengguna baru log masuk dengan kod melalui e-mel.',aNeed:'E-mel dan nama wajib diisi.',aConfirm:'Padam pengguna ini?',loginhint:'Log masuk dengan e-mel anda. Kami hantar kod 6 digit.',sendcode:'Hantar kod',signin:'Log masuk',signout:'Log keluar',codesent:'Kod dihantar. Masukkan 6 digit dari e-mel anda.',saving:'Menyimpan…',title:'Kad T Muster',sub:'Masuk kawasan loji · Kiraan muster',newcard:'Butiran kad',name:'Nama',craft:'Kemahiran (Craft)',contractor:'Kontraktor',other:'Lain-lain',idno:'Nombor pengenalan',induct:'Induksi Live Plant selesai',photo:'Foto',drophint:'Seret & lepas foto di sini, atau tekan +',save:'Simpan kad',clear:'Kosongkan borang',geomt:'Geometri papan T (cm)',gap:'Jurang slot papan',lam:'Margin laminasi (setiap sisi)',ov:'Lebar sayap atas (setiap sisi)',clearance:'Jumlah kelonggaran slot',barh:'Tinggi bahagian atas (kertas)',stemh:'Tinggi batang (kertas)',preview:'Pratonton (saiz sebenar semasa dicetak)',roster:'Kad & kiraan muster',printcards:'Cetak kad T (A4)',printmuster:'Cetak helaian kiraan muster',export:'Eksport CSV',import:'Import CSV',induct2:'Induksi',note:'Tandakan kad untuk cetak yang dipilih sahaja; jika tiada ditanda, semua dicetak. Cetak 100% / Saiz sebenar, A4, tanpa margin.',edit:'Ubah',del:'Padam',total:'Jumlah kad',needname:'Nama, craft, kontraktor dan nombor pengenalan wajib diisi.',confirmdel:'Padam kad ini?',mt:'Helaian kiraan muster',mdate:'Tarikh',marea:'Kawasan / Titik kumpul',present:'Hadir',missing:'Hilang',cardsissued:'Kad dikeluarkan',counted:'Dikira di titik kumpul',cmp:'Disemak oleh (HSSE / Marshal)',sign:'Tandatangan',phone:'Dilarang telefon',ne:'Dilarang barang bukan-Ex & pemetik api',smoke:'Dilarang merokok',block:'Dilarang merokok di Blok 6A',tdim:'Batang',tdim2:'Bahagian atas',fit:'Muat slot'}
 };
 
-Object.assign(I18N.en,{tabinduct:'Induction',pick:'Inducted person (signed off by the trainer)',pickNone:'Nobody is waiting for a card. The trainer must sign a person off on the Induction tab first.',pickSel:'— choose an inducted person —',iSign:'Sign off a completed induction',iSignBtn:'Sign off as completed',iNote:'Sign off only after you have seen the person pass the Microsoft induction assessment. Only signed-off people can be given a T-Card.',iQr:'Induction check-in QR',iQrHint:'People scan this first: they enter name, ID and company here, then continue to the Microsoft assessment.',iRoster:'Induction roster',iStatus:'Status',iTrainer:'Signed off by',iStarted:'Started',iDone:'Completed',iConfirm:'Confirm',iRevoke:'Revoke',iRevokeQ:'Revoke this induction? They cannot get a new card until signed off again.',iNeed:'Name, ID number and contractor are required.',aTrainer:'Trainer',dInd:'Inducted, no card yet',dNoInd:'Cards without a signed-off induction',ciTitle:'Live Plant induction',ciHint:'Enter your details, then continue to the induction assessment.',ciGo:'Continue to assessment',ciOpen:'Open the assessment',ciSaved:'Details saved. Opening the assessment…',ciNeed:'Enter your name, ID number and company.'});
-Object.assign(I18N.id,{tabinduct:'Induksi',pick:'Orang yang sudah induksi (disetujui trainer)',pickNone:'Tidak ada yang menunggu kartu. Trainer harus menandai orang selesai induksi di tab Induksi terlebih dahulu.',pickSel:'— pilih orang yang sudah induksi —',iSign:'Tandai induksi selesai',iSignBtn:'Tandai selesai',iNote:'Tandai hanya setelah Anda melihat orang tersebut lulus asesmen induksi Microsoft. Hanya yang sudah ditandai bisa mendapat Kartu T.',iQr:'QR check-in induksi',iQrHint:'Orang memindai ini lebih dulu: isi nama, ID dan perusahaan di sini, lalu lanjut ke asesmen Microsoft.',iRoster:'Daftar induksi',iStatus:'Status',iTrainer:'Ditandai oleh',iStarted:'Dimulai',iDone:'Selesai',iConfirm:'Konfirmasi',iRevoke:'Cabut',iRevokeQ:'Cabut induksi ini? Orang ini tidak bisa mendapat kartu baru sampai ditandai lagi.',iNeed:'Nama, nomor ID dan kontraktor wajib diisi.',aTrainer:'Trainer',dInd:'Sudah induksi, belum ada kartu',dNoInd:'Kartu tanpa induksi yang disetujui',ciTitle:'Induksi Live Plant',ciHint:'Isi data Anda, lalu lanjut ke asesmen induksi.',ciGo:'Lanjut ke asesmen',ciOpen:'Buka asesmen',ciSaved:'Data tersimpan. Membuka asesmen…',ciNeed:'Isi nama, nomor ID dan perusahaan.'});
-Object.assign(I18N.ms,{tabinduct:'Induksi',pick:'Orang yang telah diinduksi (disahkan jurulatih)',pickNone:'Tiada sesiapa menunggu kad. Jurulatih mesti mengesahkan seseorang di tab Induksi dahulu.',pickSel:'— pilih orang yang telah diinduksi —',iSign:'Sahkan induksi selesai',iSignBtn:'Sahkan selesai',iNote:'Sahkan hanya selepas anda melihat orang itu lulus penilaian induksi Microsoft. Hanya yang telah disahkan boleh mendapat Kad T.',iQr:'QR daftar masuk induksi',iQrHint:'Orang mengimbas ini dahulu: isi nama, ID dan syarikat di sini, kemudian teruskan ke penilaian Microsoft.',iRoster:'Senarai induksi',iStatus:'Status',iTrainer:'Disahkan oleh',iStarted:'Dimulakan',iDone:'Selesai',iConfirm:'Sahkan',iRevoke:'Tarik balik',iRevokeQ:'Tarik balik induksi ini? Orang ini tidak boleh mendapat kad baru sehingga disahkan semula.',iNeed:'Nama, nombor ID dan kontraktor wajib diisi.',aTrainer:'Jurulatih',dInd:'Telah diinduksi, belum ada kad',dNoInd:'Kad tanpa induksi yang disahkan',ciTitle:'Induksi Live Plant',ciHint:'Isi butiran anda, kemudian teruskan ke penilaian induksi.',ciGo:'Teruskan ke penilaian',ciOpen:'Buka penilaian',ciSaved:'Butiran disimpan. Membuka penilaian…',ciNeed:'Isi nama, nombor ID dan syarikat.'});
+Object.assign(I18N.en,{tabinduct:'Induction',pick:'Inducted person (signed off by the trainer)',pickNone:'Nobody is waiting for a card. The trainer must sign a person off on the Induction tab first.',pickSel:'— choose an inducted person —',iSign:'Sign off a completed induction',iSignBtn:'Sign off as completed',iNote:'Sign off only after you have seen the person pass the Microsoft induction assessment. Only signed-off people can be given a T-Card.',iQr:'Induction check-in QR',iQrHint:'People scan this first: they enter name, ID, craft and company here, then continue to the Microsoft assessment.',iRoster:'Induction roster',iStatus:'Status',iTrainer:'Signed off by',iStarted:'Started',iDone:'Completed',iConfirm:'Confirm',iRevoke:'Revoke',iRevokeQ:'Revoke this induction? They cannot get a new card until signed off again.',iNeed:'Name, ID number and contractor are required.',aTrainer:'Trainer',dInd:'Inducted, no card yet',dNoInd:'Cards without a signed-off induction',ciTitle:'Live Plant induction',ciHint:'Enter your details, then continue to the induction assessment.',ciGo:'Continue to assessment',ciOpen:'Open the assessment',ciSaved:'Details saved. Opening the assessment…',ciNeed:'Enter your name, ID number, craft and company.'});
+Object.assign(I18N.id,{tabinduct:'Induksi',pick:'Orang yang sudah induksi (disetujui trainer)',pickNone:'Tidak ada yang menunggu kartu. Trainer harus menandai orang selesai induksi di tab Induksi terlebih dahulu.',pickSel:'— pilih orang yang sudah induksi —',iSign:'Tandai induksi selesai',iSignBtn:'Tandai selesai',iNote:'Tandai hanya setelah Anda melihat orang tersebut lulus asesmen induksi Microsoft. Hanya yang sudah ditandai bisa mendapat Kartu T.',iQr:'QR check-in induksi',iQrHint:'Orang memindai ini lebih dulu: isi nama, ID dan perusahaan di sini, lalu lanjut ke asesmen Microsoft.',iRoster:'Daftar induksi',iStatus:'Status',iTrainer:'Ditandai oleh',iStarted:'Dimulai',iDone:'Selesai',iConfirm:'Konfirmasi',iRevoke:'Cabut',iRevokeQ:'Cabut induksi ini? Orang ini tidak bisa mendapat kartu baru sampai ditandai lagi.',iNeed:'Nama, nomor ID dan kontraktor wajib diisi.',aTrainer:'Trainer',dInd:'Sudah induksi, belum ada kartu',dNoInd:'Kartu tanpa induksi yang disetujui',ciTitle:'Induksi Live Plant',ciHint:'Isi data Anda, lalu lanjut ke asesmen induksi.',ciGo:'Lanjut ke asesmen',ciOpen:'Buka asesmen',ciSaved:'Data tersimpan. Membuka asesmen…',ciNeed:'Isi nama, nomor ID, keahlian dan perusahaan.'});
+Object.assign(I18N.ms,{tabinduct:'Induksi',pick:'Orang yang telah diinduksi (disahkan jurulatih)',pickNone:'Tiada sesiapa menunggu kad. Jurulatih mesti mengesahkan seseorang di tab Induksi dahulu.',pickSel:'— pilih orang yang telah diinduksi —',iSign:'Sahkan induksi selesai',iSignBtn:'Sahkan selesai',iNote:'Sahkan hanya selepas anda melihat orang itu lulus penilaian induksi Microsoft. Hanya yang telah disahkan boleh mendapat Kad T.',iQr:'QR daftar masuk induksi',iQrHint:'Orang mengimbas ini dahulu: isi nama, ID dan syarikat di sini, kemudian teruskan ke penilaian Microsoft.',iRoster:'Senarai induksi',iStatus:'Status',iTrainer:'Disahkan oleh',iStarted:'Dimulakan',iDone:'Selesai',iConfirm:'Sahkan',iRevoke:'Tarik balik',iRevokeQ:'Tarik balik induksi ini? Orang ini tidak boleh mendapat kad baru sehingga disahkan semula.',iNeed:'Nama, nombor ID dan kontraktor wajib diisi.',aTrainer:'Jurulatih',dInd:'Telah diinduksi, belum ada kad',dNoInd:'Kad tanpa induksi yang disahkan',ciTitle:'Induksi Live Plant',ciHint:'Isi butiran anda, kemudian teruskan ke penilaian induksi.',ciGo:'Teruskan ke penilaian',ciOpen:'Buka penilaian',ciSaved:'Butiran disimpan. Membuka penilaian…',ciNeed:'Isi nama, nombor ID, kemahiran dan syarikat.'});
 const WARN={ // text printed on the card itself (English + Bahasa Indonesia)
   phone:['NO MOBILE PHONES','DILARANG BAWA HP'],
   ne:['NO NON-Ex ITEMS INCL. LIGHTERS','DILARANG BARANG NON-Ex / KOREK'],
@@ -634,6 +637,18 @@ $('uRows').addEventListener('click',async e=>{
 });
 
 /* ---- induction: gate for T-cards ---- */
+function craftSel(sel,oth){
+  $(sel).innerHTML='<option value="">—</option>'+CRAFTS.map(c=>`<option>${c}</option>`).join('')+'<option value="__o">OTHER</option>';
+  $(sel).onchange=()=>{$(oth).style.display=$(sel).value==='__o'?'block':'none'};
+}
+function craftOf(sel,oth){const v=$(sel).value;return v==='__o'?$(oth).value.trim().toUpperCase():v}
+function craftSet(sel,oth,v){
+  const m=CRAFTS.find(c=>c.toLowerCase()===String(v||'').toLowerCase());
+  if(m){$(sel).value=m;$(oth).style.display='none';$(oth).value=''}
+  else if(v){$(sel).value='__o';$(oth).style.display='block';$(oth).value=v}
+  else{$(sel).value='';$(oth).style.display='none';$(oth).value=''}
+}
+craftSel('iCraft','iCraftOther');craftSel('ciCraft','ciCraftOther');
 function setContractor(v){
   const cn=normCo(v);const known=[...$('fContractor').options].some(o=>o.value===cn&&o.value!=='__o');
   if(known){$('fContractor').value=cn;$('fContractorOther').style.display='none'}
@@ -650,7 +665,7 @@ function renderPick(){
 }
 $('fPick').onchange=()=>{
   const i=induction.find(x=>x.idno===$('fPick').value);if(!i)return;
-  editId=null;$('fName').value=i.name;$('fId').value=i.idno;$('fDate').value=i.completedAt||'';setContractor(i.contractorName);
+  editId=null;$('fName').value=i.name;$('fId').value=i.idno;$('fDate').value=i.completedAt||'';setContractor(i.contractorName);if(i.craft)setCraft(i.craft);
   if(me.role==='ic')$('fContractor').value=normCo(me.contractor)||$('fContractor').value;
   renderPreview();
 };
@@ -659,25 +674,25 @@ function renderInduct(){
   if(!$('iRows'))return;
   const canSign=me.role==='admin'||me.role==='trainer';
   const rows=induction.slice().sort((a,b)=>(a.status===b.status?0:a.status==='started'?-1:1)||String(b.startedAt).localeCompare(String(a.startedAt)));
-  $('iRows').innerHTML=rows.map(i=>`<tr><td>${esc(i.name)}</td><td>${esc(i.idno)}</td><td>${esc(i.contractorName)}</td>
+  $('iRows').innerHTML=rows.map(i=>`<tr><td>${esc(i.name)}</td><td>${esc(i.idno)}</td><td>${esc(i.craft||'—')}</td><td>${esc(i.contractorName)}</td>
     <td><span class="st ${i.status==='completed'?'ok':'wait'}">${i.status==='completed'?t('iDone'):t('iStarted')}</span></td>
     <td>${i.status==='completed'?fmtDate(i.completedAt):'—'}</td><td>${esc(i.trainer||'—')}</td>
-    <td style="white-space:nowrap">${canSign&&i.status!=='completed'?`<button class="btn sm" data-iok="${esc(i.idno)}">${t('iConfirm')}</button> `:''}${me.role==='admin'?`<button class="btn sm alt" data-irm="${esc(i.idno)}">${t('iRevoke')}</button>`:''}</td></tr>`).join('')||`<tr><td colspan="7" class="none">${t('dNone')}</td></tr>`;
+    <td style="white-space:nowrap">${canSign&&i.status!=='completed'?`<button class="btn sm" data-iok="${esc(i.idno)}">${t('iConfirm')}</button> `:''}${me.role==='admin'?`<button class="btn sm alt" data-irm="${esc(i.idno)}">${t('iRevoke')}</button>`:''}</td></tr>`).join('')||`<tr><td colspan="8" class="none">${t('dNone')}</td></tr>`;
 }
 async function inductSave(o){
   try{const r=await api('inductSave',o);induction=r.induction;renderInduct();renderPick();return true}
   catch(e){if(e.message!=='AUTH_REQUIRED')alert(e.message);return false}
 }
 $('iSave').onclick=async()=>{
-  const o={name:$('iName').value.trim(),idno:$('iId').value.trim(),contractorName:$('iCon').value,date:$('iDate').value};
+  const o={name:$('iName').value.trim(),idno:$('iId').value.trim(),contractorName:$('iCon').value,date:$('iDate').value,craft:craftOf('iCraft','iCraftOther')};
   if(!o.name||!o.idno){alert(t('iNeed'));return}
   if(await inductSave(o))clearInduct();
 };
-function clearInduct(){['iName','iId','iDate'].forEach(i=>$(i).value='')}
+function clearInduct(){['iName','iId','iDate'].forEach(i=>$(i).value='');craftSet('iCraft','iCraftOther','')}
 $('iClear').onclick=clearInduct;
 $('iRows').addEventListener('click',async e=>{
   const ok=e.target.dataset.iok,rm=e.target.dataset.irm;
-  if(ok){const i=induction.find(x=>x.idno===ok);if(i)await inductSave({name:i.name,idno:i.idno,contractorName:i.contractorName})}
+  if(ok){const i=induction.find(x=>x.idno===ok);if(i)await inductSave({name:i.name,idno:i.idno,contractorName:i.contractorName,craft:i.craft})}
   if(rm&&confirm(t('iRevokeQ'))){try{const r=await api('inductRemove',{idno:rm});induction=r.induction;renderInduct();renderPick()}catch(err){if(err.message!=='AUTH_REQUIRED')alert(err.message)}}
 });
 /* ---- public check-in page (the induction QR opens ?induction=1) ---- */
@@ -686,8 +701,8 @@ function startCheckin(){
   $('checkin').style.display='flex';
   $('ciGo').onclick=async()=>{
     const err=$('ciErr');err.textContent='';
-    const o={name:$('ciName').value.trim(),idno:$('ciId').value.trim(),contractorName:$('ciCon').value};
-    if(!o.name||!o.idno){err.textContent=t('ciNeed');return}
+    const o={name:$('ciName').value.trim(),idno:$('ciId').value.trim(),contractorName:$('ciCon').value,craft:craftOf('ciCraft','ciCraftOther')};
+    if(!o.name||!o.idno||!o.craft){err.textContent=t('ciNeed');return}
     $('ciGo').disabled=true;
     try{
       const r=await (await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({action:'checkin'},o))})).json();

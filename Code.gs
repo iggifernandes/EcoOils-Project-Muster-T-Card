@@ -1,4 +1,4 @@
-var VERSION = '1.2.0'; // Muster T-Card backend - bump on every change
+var VERSION = '1.3.0'; // Muster T-Card backend - bump on every change
 /*
  * Muster T-Card backend (Google Apps Script; works standalone or attached to a Sheet -
  * setup() creates the "EcoOils Muster T-Card" Sheet if needed).
@@ -16,7 +16,7 @@ var HEAD = {
   Cards: ['id', 'name', 'craft', 'contractor', 'idno', 'date', 'photoId', 'updatedBy', 'updatedAt'],
   Users: ['email', 'name', 'role', 'contractor'],
   Sessions: ['hash', 'email', 'expires'],
-  Induction: ['idno', 'name', 'contractor', 'startedAt', 'status', 'completedAt', 'trainer']
+  Induction: ['idno', 'name', 'contractor', 'startedAt', 'status', 'completedAt', 'trainer', 'craft']
 };
 
 /* ---------- setup: run once from the editor (safe to run again after an update) ---------- */
@@ -278,7 +278,7 @@ function indOut_(o) {
   return {
     idno: str_(o.idno), name: str_(o.name), contractorName: str_(o.contractor),
     status: str_(o.status) === 'completed' ? 'completed' : 'started',
-    startedAt: str_(o.startedAt), completedAt: str_(o.completedAt), trainer: str_(o.trainer)
+    startedAt: str_(o.startedAt), completedAt: str_(o.completedAt), trainer: str_(o.trainer), craft: str_(o.craft)
   };
 }
 
@@ -303,8 +303,8 @@ function today_() {
 
 // Public: the person scans the induction QR, enters name / ID / contractor here, then goes on to the Microsoft form.
 function checkin_(r) {
-  var name = clean_(r.name, 40), idno = normId_(r.idno), con = clean_(r.contractorName, 26);
-  if (!name || !idno || !con) throw new Error('Name, ID number and contractor are required.');
+  var name = clean_(r.name, 40), idno = normId_(r.idno), con = clean_(r.contractorName, 26), craft = clean_(r.craft, 28);
+  if (!name || !idno || !con || !craft) throw new Error('Name, ID number, craft and contractor are required.');
   var cache = CacheService.getScriptCache(), minute = 'ci_all_' + Math.floor(Date.now() / 60000);
   var n = Number(cache.get(minute) || 0);
   if (n > 60) throw new Error('Busy. Try again in a minute.');
@@ -313,7 +313,7 @@ function checkin_(r) {
   lock.waitLock(20000);
   try {
     var ind = findInd_(idno);
-    if (!ind) sheet_('Induction').appendRow([idno, name, con, new Date().toISOString(), 'started', '', '']);
+    if (!ind) sheet_('Induction').appendRow([idno, name, con, new Date().toISOString(), 'started', '', '', craft]);
     // an existing record is never changed from this public page, so nobody can overwrite another person's details
     return { ok: true, status: ind && str_(ind.status) === 'completed' ? 'completed' : 'started', formUrl: FORM_URL };
   } finally {
@@ -323,7 +323,7 @@ function checkin_(r) {
 
 // Trainer or admin signs a person off as having completed the induction (after the Microsoft assessment).
 function inductSave_(user, r) {
-  var name = clean_(r.name, 40), idno = normId_(r.idno), con = clean_(r.contractorName, 26), date = clean_(r.date, 10) || today_();
+  var name = clean_(r.name, 40), idno = normId_(r.idno), con = clean_(r.contractorName, 26), date = clean_(r.date, 10) || today_(), craft = clean_(r.craft, 28);
   if (!name || !idno || !con) throw new Error('Name, ID number and contractor are required.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Bad date.');
   var lock = LockService.getScriptLock();
@@ -331,7 +331,8 @@ function inductSave_(user, r) {
   try {
     var sh = sheet_('Induction'), hit = findInd_(idno);
     var started = hit ? str_(hit.startedAt) : new Date().toISOString();
-    var vals = [idno, name, con, started, 'completed', date, user.email];
+    if (!craft && hit) craft = str_(hit.craft);
+    var vals = [idno, name, con, started, 'completed', date, user.email, craft];
     if (hit) sh.getRange(hit._row, 1, 1, vals.length).setValues([vals]); else sh.appendRow(vals);
     return { ok: true, induction: listInduction_(user) };
   } finally {
