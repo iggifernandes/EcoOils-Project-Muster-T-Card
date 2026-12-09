@@ -1,20 +1,20 @@
-var VERSION = '1.3.0'; // Muster T-Card backend - bump on every change
+var VERSION = '1.4.0'; // Muster T-Card backend - bump on every change
 /*
  * Muster T-Card backend (Google Apps Script; works standalone or attached to a Sheet -
  * setup() creates the "EcoOils Muster T-Card" Sheet if needed).
  * Sheets: Cards, Users (who may sign in: role + contractor), Sessions (30-day sign-ins).
  * Roles: admin = sees and edits everything and manages users; ic = sees and edits only the cards of their own contractor; trainer = signs people off on the Induction roster only.
  * Photos are JPEG files in a Drive folder created by setup().
- * Sign-in: emailed 6-digit code -> 30-day session token. No passwords are stored anywhere.
+ * Sign-in: email + 6-digit PIN -> 90-day session token. The PIN is only ever set after an emailed 6-digit code (first time or "Forgot PIN"); only a salted hash is stored.
  */
-var SESSION_DAYS = 30;
+var SESSION_DAYS = 90;
 var OTP_SECONDS = 600;
 var MAX_PHOTO_CHARS = 600000;
 var IC_LIST = ['PT. WEN', 'PT. GSB', 'PT. PBS', 'PT. KKS']; // the only contractors an IC user can belong to
 var FORM_URL = 'https://forms.cloud.microsoft/Pages/ResponsePage.aspx?id=a40AkITMGEmQzmejDWDyxXIx4zeLKi9OiBrNj_y0GZ9UMlU1OFVaRENUSUNYRVlIU005RkZSWUw4Mi4u&origin=QRCode'; // Microsoft Forms induction assessment
 var HEAD = {
   Cards: ['id', 'name', 'craft', 'contractor', 'idno', 'date', 'photoId', 'updatedBy', 'updatedAt'],
-  Users: ['email', 'name', 'role', 'contractor'],
+  Users: ['email', 'name', 'role', 'contractor', 'pinHash'],
   Sessions: ['hash', 'email', 'expires'],
   Induction: ['idno', 'name', 'contractor', 'startedAt', 'status', 'completedAt', 'trainer', 'craft']
 };
@@ -77,6 +77,7 @@ function route_(r) {
   if (!r || typeof r.action !== 'string') throw new Error('Bad request');
   if (r.action === 'requestOtp') return requestOtp_(r.email);
   if (r.action === 'verifyOtp') return verifyOtp_(r.email, r.code);
+  if (r.action === 'pinLogin') return pinLogin_(r.email, r.pin);
   if (r.action === 'checkin') return checkin_(r); // public: the induction QR opens this before the Microsoft form
   var user = auth_(r.token);
   switch (r.action) {
@@ -88,6 +89,7 @@ function route_(r) {
     case 'remove': return remove_(user, r.id);
     case 'photos': return photos_(user, r.ids);
     case 'logout': return logout_(r.token);
+    case 'setPin': return setPin_(user, r.pin);
     case 'users': requireAdmin_(user); return { ok: true, users: listUsers_() };
     case 'userSave': requireAdmin_(user); return userSave_(r.user || {});
     case 'userRemove': requireAdmin_(user); return userRemove_(user, r.email);
@@ -133,7 +135,7 @@ function normEmail_(e) {
 function userOut_(o) {
   var rl = str_(o.role).toLowerCase();
   var role = rl === 'admin' ? 'admin' : (rl === 'trainer' ? 'trainer' : 'ic'); // a blank or unknown role is never admin
-  return { email: normEmail_(o.email), name: str_(o.name), role: role, contractor: role === 'ic' ? str_(o.contractor) : '' };
+  return { email: normEmail_(o.email), name: str_(o.name), role: role, contractor: role === 'ic' ? str_(o.contractor) : '', hasPin: !!str_(o.pinHash) };
 }
 
 function listUsers_() {
@@ -228,11 +230,57 @@ function verifyOtp_(emailIn, codeIn) {
   var user = userFor_(email);
   if (!user) throw new Error('Not allowed.');
   cache.remove('otp:' + email); cache.remove('att:' + email);
+  return newSession_(email, user);
+}
+
+function newSession_(email, user) {
   var token = Utilities.getUuid() + Utilities.getUuid();
   var expires = Date.now() + SESSION_DAYS * 86400000;
   purgeSessions_();
   sheet_('Sessions').appendRow([hash_(token), email, String(expires)]);
   return { ok: true, token: token, expires: expires, user: user };
+}
+
+/* ---------- PIN: set only after an emailed code (first time or Forgot PIN); only a salted hash is stored ---------- */
+function pinHash_(email, pin, salt) {
+  return salt + ':' + hash_(salt + '|' + email + '|' + pin);
+}
+
+function pinLogin_(emailIn, pinIn) {
+  var email = normEmail_(emailIn), pin = String(pinIn == null ? '' : pinIn).trim(), cache = CacheService.getScriptCache();
+  var key = 'pa:' + email, n = Number(cache.get(key) || 0);
+  if (n >= 5) throw new Error('Too many wrong PINs. Use Forgot PIN to get an emailed code.');
+  var rec = null, all = rows_('Users');
+  for (var i = 0; i < all.length; i++) if (normEmail_(all[i].email) === email) { rec = all[i]; break; }
+  var stored = rec ? str_(rec.pinHash) : '', ok = false;
+  if (stored && /^\d{6}$/.test(pin)) {
+    var salt = stored.split(':')[0];
+    ok = pinHash_(email, pin, salt) === stored;
+  }
+  if (!ok) { cache.put(key, String(n + 1), 900); throw new Error('Wrong email or PIN.'); }
+  cache.remove(key);
+  return newSession_(email, userOut_(rec));
+}
+
+function setPin_(user, pinIn) {
+  var pin = String(pinIn == null ? '' : pinIn).trim();
+  if (!/^\d{6}$/.test(pin)) throw new Error('PIN must be exactly 6 digits.');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = sheet_('Users'), col = sh.getDataRange().getValues()[0].indexOf('pinHash') + 1, all = rows_('Users');
+    if (!col) throw new Error('Run setup() first.');
+    for (var i = 0; i < all.length; i++) {
+      if (normEmail_(all[i].email) === user.email) {
+        sh.getRange(all[i]._row, col).setValue(pinHash_(user.email, pin, Utilities.getUuid()));
+        CacheService.getScriptCache().remove('pa:' + user.email);
+        return { ok: true };
+      }
+    }
+    throw new Error('User not found.');
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function purgeSessions_() {
