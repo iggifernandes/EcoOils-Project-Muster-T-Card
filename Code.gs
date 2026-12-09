@@ -1,9 +1,9 @@
-var VERSION = '1.1.0'; // Muster T-Card backend - bump on every change
+var VERSION = '1.2.0'; // Muster T-Card backend - bump on every change
 /*
  * Muster T-Card backend (Google Apps Script; works standalone or attached to a Sheet -
  * setup() creates the "EcoOils Muster T-Card" Sheet if needed).
  * Sheets: Cards, Users (who may sign in: role + contractor), Sessions (30-day sign-ins).
- * Roles: admin = sees and edits everything and manages users; ic = sees and edits only the cards of their own contractor.
+ * Roles: admin = sees and edits everything and manages users; ic = sees and edits only the cards of their own contractor; trainer = signs people off on the Induction roster only.
  * Photos are JPEG files in a Drive folder created by setup().
  * Sign-in: emailed 6-digit code -> 30-day session token. No passwords are stored anywhere.
  */
@@ -11,10 +11,12 @@ var SESSION_DAYS = 30;
 var OTP_SECONDS = 600;
 var MAX_PHOTO_CHARS = 600000;
 var IC_LIST = ['PT. WEN', 'PT. GSB', 'PT. PBS', 'PT. KKS']; // the only contractors an IC user can belong to
+var FORM_URL = 'https://forms.cloud.microsoft/Pages/ResponsePage.aspx?id=a40AkITMGEmQzmejDWDyxXIx4zeLKi9OiBrNj_y0GZ9UMlU1OFVaRENUSUNYRVlIU005RkZSWUw4Mi4u&origin=QRCode'; // Microsoft Forms induction assessment
 var HEAD = {
   Cards: ['id', 'name', 'craft', 'contractor', 'idno', 'date', 'photoId', 'updatedBy', 'updatedAt'],
   Users: ['email', 'name', 'role', 'contractor'],
-  Sessions: ['hash', 'email', 'expires']
+  Sessions: ['hash', 'email', 'expires'],
+  Induction: ['idno', 'name', 'contractor', 'startedAt', 'status', 'completedAt', 'trainer']
 };
 
 /* ---------- setup: run once from the editor (safe to run again after an update) ---------- */
@@ -75,9 +77,13 @@ function route_(r) {
   if (!r || typeof r.action !== 'string') throw new Error('Bad request');
   if (r.action === 'requestOtp') return requestOtp_(r.email);
   if (r.action === 'verifyOtp') return verifyOtp_(r.email, r.code);
+  if (r.action === 'checkin') return checkin_(r); // public: the induction QR opens this before the Microsoft form
   var user = auth_(r.token);
   switch (r.action) {
-    case 'list': return { ok: true, version: VERSION, user: user, cards: listCards_(user) };
+    case 'list': return { ok: true, version: VERSION, user: user, cards: listCards_(user), induction: listInduction_(user) };
+    case 'induction': return { ok: true, induction: listInduction_(user) };
+    case 'inductSave': requireTrainer_(user); return inductSave_(user, r);
+    case 'inductRemove': requireAdmin_(user); return inductRemove_(user, r.idno);
     case 'save': return save_(user, r.card || {});
     case 'remove': return remove_(user, r.id);
     case 'photos': return photos_(user, r.ids);
@@ -125,7 +131,8 @@ function normEmail_(e) {
 
 /* ---------- users and roles ---------- */
 function userOut_(o) {
-  var role = str_(o.role).toLowerCase() === 'admin' ? 'admin' : 'ic'; // a blank or unknown role is never admin
+  var rl = str_(o.role).toLowerCase();
+  var role = rl === 'admin' ? 'admin' : (rl === 'trainer' ? 'trainer' : 'ic'); // a blank or unknown role is never admin
   return { email: normEmail_(o.email), name: str_(o.name), role: role, contractor: role === 'ic' ? str_(o.contractor) : '' };
 }
 
@@ -141,12 +148,16 @@ function userFor_(email) {
   return null;
 }
 
+function requireTrainer_(user) {
+  if (user.role !== 'admin' && user.role !== 'trainer') throw new Error('Trainer or admin only.');
+}
+
 function requireAdmin_(user) {
   if (user.role !== 'admin') throw new Error('Admin only.');
 }
 
 function userSave_(u) {
-  var email = normEmail_(u.email), name = clean_(u.name, 40), role = u.role === 'admin' ? 'admin' : 'ic';
+  var email = normEmail_(u.email), name = clean_(u.name, 40), role = u.role === 'admin' ? 'admin' : (u.role === 'trainer' ? 'trainer' : 'ic');
   var contractor = role === 'ic' ? clean_(u.contractor, 26) : '';
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Enter a valid email address.');
   if (!name) throw new Error('Name is required.');
@@ -258,6 +269,89 @@ function logout_(token) {
   return { ok: true };
 }
 
+/* ---------- induction roster: the gate for T-cards ---------- */
+function normId_(s) {
+  return clean_(s, 20).toUpperCase().replace(/\s+/g, '');
+}
+
+function indOut_(o) {
+  return {
+    idno: str_(o.idno), name: str_(o.name), contractorName: str_(o.contractor),
+    status: str_(o.status) === 'completed' ? 'completed' : 'started',
+    startedAt: str_(o.startedAt), completedAt: str_(o.completedAt), trainer: str_(o.trainer)
+  };
+}
+
+function canSeeInd_(user, o) {
+  if (user.role === 'admin' || user.role === 'trainer') return true;
+  return !!user.contractor && str_(o.contractor) === user.contractor;
+}
+
+function listInduction_(user) {
+  return rows_('Induction').filter(function (o) { return canSeeInd_(user, o); }).map(indOut_);
+}
+
+function findInd_(idno) {
+  var key = normId_(idno), all = rows_('Induction');
+  for (var i = 0; i < all.length; i++) if (normId_(all[i].idno) === key) return all[i];
+  return null;
+}
+
+function today_() {
+  return Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+}
+
+// Public: the person scans the induction QR, enters name / ID / contractor here, then goes on to the Microsoft form.
+function checkin_(r) {
+  var name = clean_(r.name, 40), idno = normId_(r.idno), con = clean_(r.contractorName, 26);
+  if (!name || !idno || !con) throw new Error('Name, ID number and contractor are required.');
+  var cache = CacheService.getScriptCache(), minute = 'ci_all_' + Math.floor(Date.now() / 60000);
+  var n = Number(cache.get(minute) || 0);
+  if (n > 60) throw new Error('Busy. Try again in a minute.');
+  cache.put(minute, String(n + 1), 120);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var ind = findInd_(idno);
+    if (!ind) sheet_('Induction').appendRow([idno, name, con, new Date().toISOString(), 'started', '', '']);
+    // an existing record is never changed from this public page, so nobody can overwrite another person's details
+    return { ok: true, status: ind && str_(ind.status) === 'completed' ? 'completed' : 'started', formUrl: FORM_URL };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Trainer or admin signs a person off as having completed the induction (after the Microsoft assessment).
+function inductSave_(user, r) {
+  var name = clean_(r.name, 40), idno = normId_(r.idno), con = clean_(r.contractorName, 26), date = clean_(r.date, 10) || today_();
+  if (!name || !idno || !con) throw new Error('Name, ID number and contractor are required.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Bad date.');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = sheet_('Induction'), hit = findInd_(idno);
+    var started = hit ? str_(hit.startedAt) : new Date().toISOString();
+    var vals = [idno, name, con, started, 'completed', date, user.email];
+    if (hit) sh.getRange(hit._row, 1, 1, vals.length).setValues([vals]); else sh.appendRow(vals);
+    return { ok: true, induction: listInduction_(user) };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function inductRemove_(user, idno) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var hit = findInd_(idno);
+    if (!hit) throw new Error('Not found.');
+    sheet_('Induction').deleteRow(hit._row);
+    return { ok: true, induction: listInduction_(user) };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 /* ---------- cards (an IC user only ever sees and touches their own contractor's cards) ---------- */
 function canSee_(user, o) {
   if (user.role === 'admin') return true;
@@ -276,6 +370,7 @@ function listCards_(user) {
 }
 
 function save_(user, c) {
+  if (user.role === 'trainer') throw new Error('Trainers cannot make cards.');
   var name = clean_(c.name, 40), craft = clean_(c.craft, 28);
   var con = user.role === 'admin' ? clean_(c.contractorName, 26) : user.contractor; // an IC cannot choose another contractor
   var idno = clean_(c.idno, 20), date = clean_(c.date, 10);
@@ -289,6 +384,12 @@ function save_(user, c) {
     if (c.id) {
       for (var i = 0; i < all.length; i++) if (str_(all[i].id) === String(c.id)) { old = all[i]; break; }
       if (!old || !canSee_(user, old)) throw new Error('Card not found.');
+    }
+    if (!old || normId_(old.idno) !== normId_(idno)) { // gate: a new person needs a completed induction signed off by a trainer
+      var ind = findInd_(idno);
+      if (!ind || str_(ind.status) !== 'completed') throw new Error('No completed Live Plant induction for this ID number. The trainer must sign them off first.');
+      if (user.role !== 'admin' && str_(ind.contractor) !== con) throw new Error('This person is registered under another contractor.');
+      name = clean_(ind.name, 40); date = str_(ind.completedAt); // the roster is the source of truth
     }
     var id = old ? str_(old.id) : Utilities.getUuid();
     var photoId = old ? str_(old.photoId) : '';
