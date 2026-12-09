@@ -47,6 +47,17 @@ td img{width:30px;height:40px;object-fit:cover;cursor:zoom-in;display:block}
 #peek{position:fixed;inset:0;background:rgba(0,0,0,.75);display:none;align-items:center;justify-content:center;z-index:50;cursor:zoom-out}
 #peek img{max-width:90vw;max-height:90vh;border:4px solid #fff}
 #printArea{display:none}
+nav#tabs{background:#fff;border-bottom:1px solid var(--line);padding:0 18px;display:flex;gap:2px}
+nav#tabs button{border:0;background:none;padding:10px 16px;font-family:inherit;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--grey);cursor:pointer;border-bottom:3px solid transparent}
+nav#tabs button.on{color:var(--red);border-bottom-color:var(--red)}
+.pane .wrap{max-width:1250px;margin:0 auto;padding:14px;display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:900px){.pane .wrap{grid-template-columns:1fr}}
+.pane .full{grid-column:1/-1}
+.brow{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:13px}
+.brow .bl{width:150px;flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.brow .bt{flex:1;background:#eee;height:12px}.brow .bt i{display:block;height:100%}
+.none{font-size:13px;color:var(--grey)}
+.att{font-size:13px;margin:3px 0}.att span{color:var(--red)}
 #login{position:fixed;inset:0;background:var(--bg);display:none;align-items:center;justify-content:center;z-index:60}
 .lbox{background:#fff;border:1px solid var(--line);border-top:4px solid var(--yellow);padding:22px;width:min(92vw,360px)}
 .lbox h1{margin:0 0 8px;font-weight:300;text-transform:uppercase;letter-spacing:.28em;color:var(--grey);font-size:18px}
@@ -81,7 +92,7 @@ td img{width:30px;height:40px;object-fit:cover;cursor:zoom-in;display:block}
 @page{size:A4 portrait;margin:0}
 @media print{
   body{background:#fff}
-  header,main,#peek{display:none!important}
+  header,main,nav,.pane,#peek{display:none!important}
   #printArea{display:block}
   .page{width:21cm;height:29.7cm;page-break-after:always;display:grid;grid-template-columns:repeat(2,10.2cm);grid-auto-rows:11.4cm;justify-content:center;align-content:start;padding-top:.8cm;position:relative;overflow:hidden}
   .page .cell{display:flex;align-items:flex-start;justify-content:flex-start;padding:.6cm .6cm}
@@ -101,23 +112,25 @@ td img{width:30px;height:40px;object-fit:cover;cursor:zoom-in;display:block}
     <small data-i="sub">Live plant entry · Muster count</small>
   </div>
   <div class="topright">
-    <div class="ver">v1.1.0</div>
+    <div class="ver">v1.3.0</div>
     <div class="lang"><button data-l="en">EN</button><button data-l="id">ID</button><button data-l="ms">MS</button></div>
     <div class="ver" id="who"></div>
   </div>
 </header>
 
-<main>
+<nav id="tabs"><button data-tab="cards" class="on" data-i="tabcards">Cards</button><button data-tab="dash" data-i="tabdash">Dashboard</button><button data-tab="admin" id="tabAdmin" style="display:none" data-i="tabadmin">Admin</button></nav>
+<main id="cards">
   <section>
     <div class="panel">
       <h2 data-i="newcard">Card details</h2>
       <label data-i="name">Name</label><input id="fName" maxlength="40" autocomplete="off">
       <div class="two">
-        <div><label data-i="craft">Craft</label><input id="fCraft" maxlength="28" placeholder="Pipefitter"></div>
+        <div><label data-i="craft">Craft</label><select id="fCraft"></select></div>
         <div><label data-i="contractor">Contractor</label>
           <select id="fContractor"><option>PT. ECOOILS</option><option>PT. GSB</option><option>PT. KKS</option><option>PT. WEN</option><option>PT. PBS</option><option>PT. SOS</option><option value="__o">OTHER</option></select>
         </div>
       </div>
+      <input id="fCraftOther" style="display:none;margin-top:6px;text-transform:uppercase" placeholder="Craft" maxlength="28">
       <input id="fContractorOther" style="display:none;margin-top:6px;text-transform:uppercase" placeholder="Contractor / company" maxlength="26">
       <div class="two">
         <div><label data-i="idno">Identity number</label><input id="fId" maxlength="20" inputmode="text"></div>
@@ -171,6 +184,28 @@ td img{width:30px;height:40px;object-fit:cover;cursor:zoom-in;display:block}
   </section>
 </main>
 
+<section id="dash" class="pane" style="display:none"><div class="wrap">
+  <div class="panel full"><h2 data-i="tabdash">Dashboard</h2><div class="chips" id="dKpi"></div></div>
+  <div class="panel"><h2 data-i="dByCo">Members by contractor</h2><div id="dCo"></div></div>
+  <div class="panel"><h2 data-i="dByCraft">Members by craft</h2><div id="dCraft"></div></div>
+  <div class="panel full"><h2 data-i="dAttention">Needs attention (missing photo or induction date)</h2><div id="dAtt"></div></div>
+</div></section>
+<section id="admin" class="pane" style="display:none"><div class="wrap">
+  <div class="panel"><h2 data-i="aAdd">Add or edit a user</h2>
+    <label data-i="aEmail">Email</label><input id="uEmail" type="email" autocomplete="off">
+    <label data-i="name">Name</label><input id="uName" maxlength="40" autocomplete="off">
+    <div class="two">
+      <div><label data-i="aRole">Role</label><select id="uRole"><option value="ic" data-i="aIC">IC user</option><option value="admin" data-i="aAdmin">Admin</option></select></div>
+      <div><label data-i="contractor">Contractor</label><select id="uCon"><option>PT. WEN</option><option>PT. GSB</option><option>PT. PBS</option><option>PT. KKS</option></select></div>
+    </div>
+    <div><button class="btn" id="uSave" data-i="aSave">Save user</button><button class="btn alt" id="uClear" data-i="clear">Clear form</button></div>
+    <div class="warnbox" data-i="aNote">IC users see and enter only their own contractor's members. Admins see everything. New users sign in with an emailed code.</div>
+  </div>
+  <div class="panel"><h2 data-i="aUsers">Users</h2>
+    <div class="tblwrap"><table><thead><tr><th data-i="aEmail">Email</th><th data-i="name">Name</th><th data-i="aRole">Role</th><th data-i="contractor">Contractor</th><th data-i="aMembers">Members</th><th></th></tr></thead><tbody id="uRows"></tbody></table></div>
+  </div>
+</div></section>
+
 <div id="login"><div class="lbox">
   <h1 data-i="title">Muster T-Card</h1>
   <p id="lmsg" data-i="loginhint">Sign in with your email. We will send a 6-digit code.</p>
@@ -183,12 +218,12 @@ td img{width:30px;height:40px;object-fit:cover;cursor:zoom-in;display:block}
 <div id="printArea"></div>
 
 <script>
-const VERSION='1.1.0';
-const API_URL=''; // paste the deployed Apps Script web app URL here (empty = this-device-only mode)
+const VERSION='1.3.0';
+const API_URL='https://script.google.com/macros/s/AKfycbylLD6vdPWfkG-jFpBuVrCJ_Daf_DeRC7CWqS4pl2e1is6WNYHhu20Gn0KNlkvGE1NO/exec'; // Apps Script web app
 const I18N={
-en:{loginhint:'Sign in with your email. We will send a 6-digit code.',sendcode:'Send code',signin:'Sign in',signout:'Sign out',codesent:'Code sent. Enter the 6 digits from your email.',saving:'Saving…',colt:'',title:'Muster T-Card',sub:'Live plant entry · Muster count',newcard:'Card details',name:'Name',craft:'Craft',contractor:'Contractor',other:'Other',idno:'Identity number',induct:'Live Plant induction completed',photo:'Photo',drophint:'Drag & drop a photo here, or tap +',save:'Save card',clear:'Clear form',geomt:'T-board geometry (cm)',gap:'Board slot gap',lam:'Lamination margin (each side)',ov:'Top bar overhang (each side)',clearance:'Total clearance in slot',barh:'Top bar height (paper)',stemh:'Stem height (paper)',preview:'Live preview (actual size when printed)',roster:'Cards & muster count',printcards:'Print T-cards (A4)',printmuster:'Print muster count sheet',export:'Export CSV',import:'Import CSV',induct2:'Induction',note:'Tick cards to print only those; with none ticked, all cards print. Print at 100% / Actual size, A4, margins none.',edit:'Edit',del:'Delete',total:'Total cards',needname:'Name, craft, contractor and ID number are required.',confirmdel:'Delete this card?',mt:'Muster count sheet',mdate:'Date',marea:'Area / Muster point',present:'Present',missing:'Missing',cardsissued:'Cards issued',counted:'Counted at muster point',cmp:'Checked by (HSSE / Marshal)',sign:'Signature',phone:'No mobile phones',ne:'No non-Ex items incl. lighters',smoke:'No smoking',block:'No smoking in Block 6A',tdim:'Stem',tdim2:'Top bar',fit:'Fits slot'},
-id:{loginhint:'Masuk dengan email Anda. Kami kirim kode 6 digit.',sendcode:'Kirim kode',signin:'Masuk',signout:'Keluar',codesent:'Kode terkirim. Masukkan 6 digit dari email Anda.',saving:'Menyimpan…',title:'Kartu T Muster',sub:'Masuk area plant · Hitung muster',newcard:'Data kartu',name:'Nama',craft:'Keahlian (Craft)',contractor:'Kontraktor',other:'Lainnya',idno:'Nomor identitas',induct:'Induksi Live Plant selesai',photo:'Foto',drophint:'Tarik & lepas foto di sini, atau ketuk +',save:'Simpan kartu',clear:'Kosongkan form',geomt:'Geometri papan T (cm)',gap:'Celah slot papan',lam:'Margin laminasi (tiap sisi)',ov:'Lebar sayap atas (tiap sisi)',clearance:'Total kelonggaran slot',barh:'Tinggi bagian atas (kertas)',stemh:'Tinggi batang (kertas)',preview:'Pratinjau (ukuran asli saat dicetak)',roster:'Kartu & hitung muster',printcards:'Cetak kartu T (A4)',printmuster:'Cetak lembar hitung muster',export:'Ekspor CSV',import:'Impor CSV',induct2:'Induksi',note:'Centang kartu untuk mencetak yang dipilih saja; jika tidak ada yang dicentang, semua dicetak. Cetak 100% / Ukuran asli, A4, tanpa margin.',edit:'Ubah',del:'Hapus',total:'Total kartu',needname:'Nama, craft, kontraktor dan nomor identitas wajib diisi.',confirmdel:'Hapus kartu ini?',mt:'Lembar hitung muster',mdate:'Tanggal',marea:'Area / Titik kumpul',present:'Hadir',missing:'Hilang',cardsissued:'Kartu diterbitkan',counted:'Dihitung di titik kumpul',cmp:'Diperiksa oleh (HSSE / Marshal)',sign:'Tanda tangan',phone:'Dilarang HP',ne:'Dilarang barang non-Ex & korek',smoke:'Dilarang merokok',block:'Dilarang merokok di Blok 6A',tdim:'Batang',tdim2:'Bagian atas',fit:'Muat di slot'},
-ms:{loginhint:'Log masuk dengan e-mel anda. Kami hantar kod 6 digit.',sendcode:'Hantar kod',signin:'Log masuk',signout:'Log keluar',codesent:'Kod dihantar. Masukkan 6 digit dari e-mel anda.',saving:'Menyimpan…',title:'Kad T Muster',sub:'Masuk kawasan loji · Kiraan muster',newcard:'Butiran kad',name:'Nama',craft:'Kemahiran (Craft)',contractor:'Kontraktor',other:'Lain-lain',idno:'Nombor pengenalan',induct:'Induksi Live Plant selesai',photo:'Foto',drophint:'Seret & lepas foto di sini, atau tekan +',save:'Simpan kad',clear:'Kosongkan borang',geomt:'Geometri papan T (cm)',gap:'Jurang slot papan',lam:'Margin laminasi (setiap sisi)',ov:'Lebar sayap atas (setiap sisi)',clearance:'Jumlah kelonggaran slot',barh:'Tinggi bahagian atas (kertas)',stemh:'Tinggi batang (kertas)',preview:'Pratonton (saiz sebenar semasa dicetak)',roster:'Kad & kiraan muster',printcards:'Cetak kad T (A4)',printmuster:'Cetak helaian kiraan muster',export:'Eksport CSV',import:'Import CSV',induct2:'Induksi',note:'Tandakan kad untuk cetak yang dipilih sahaja; jika tiada ditanda, semua dicetak. Cetak 100% / Saiz sebenar, A4, tanpa margin.',edit:'Ubah',del:'Padam',total:'Jumlah kad',needname:'Nama, craft, kontraktor dan nombor pengenalan wajib diisi.',confirmdel:'Padam kad ini?',mt:'Helaian kiraan muster',mdate:'Tarikh',marea:'Kawasan / Titik kumpul',present:'Hadir',missing:'Hilang',cardsissued:'Kad dikeluarkan',counted:'Dikira di titik kumpul',cmp:'Disemak oleh (HSSE / Marshal)',sign:'Tandatangan',phone:'Dilarang telefon',ne:'Dilarang barang bukan-Ex & pemetik api',smoke:'Dilarang merokok',block:'Dilarang merokok di Blok 6A',tdim:'Batang',tdim2:'Bahagian atas',fit:'Muat slot'}
+en:{tabcards:'Cards',tabdash:'Dashboard',tabadmin:'Admin',dByCo:'Members by contractor',dByCraft:'Members by craft',dAttention:'Needs attention (missing photo or induction date)',dNone:'Nothing yet',dTotal:'Total cards',dPhoto:'With photo',dDate:'With induction date',dMissP:'no photo',dMissD:'no induction date',aAdd:'Add or edit a user',aEmail:'Email',aRole:'Role',aIC:'IC user',aAdmin:'Admin',aSave:'Save user',aUsers:'Users',aMembers:'Members',aNote:"IC users see and enter only their own contractor's members. Admins see everything. New users sign in with an emailed code.",aNeed:'Email and name are required.',aConfirm:'Remove this user?',loginhint:'Sign in with your email. We will send a 6-digit code.',sendcode:'Send code',signin:'Sign in',signout:'Sign out',codesent:'Code sent. Enter the 6 digits from your email.',saving:'Saving…',colt:'',title:'Muster T-Card',sub:'Live plant entry · Muster count',newcard:'Card details',name:'Name',craft:'Craft',contractor:'Contractor',other:'Other',idno:'Identity number',induct:'Live Plant induction completed',photo:'Photo',drophint:'Drag & drop a photo here, or tap +',save:'Save card',clear:'Clear form',geomt:'T-board geometry (cm)',gap:'Board slot gap',lam:'Lamination margin (each side)',ov:'Top bar overhang (each side)',clearance:'Total clearance in slot',barh:'Top bar height (paper)',stemh:'Stem height (paper)',preview:'Live preview (actual size when printed)',roster:'Cards & muster count',printcards:'Print T-cards (A4)',printmuster:'Print muster count sheet',export:'Export CSV',import:'Import CSV',induct2:'Induction',note:'Tick cards to print only those; with none ticked, all cards print. Print at 100% / Actual size, A4, margins none.',edit:'Edit',del:'Delete',total:'Total cards',needname:'Name, craft, contractor and ID number are required.',confirmdel:'Delete this card?',mt:'Muster count sheet',mdate:'Date',marea:'Area / Muster point',present:'Present',missing:'Missing',cardsissued:'Cards issued',counted:'Counted at muster point',cmp:'Checked by (HSSE / Marshal)',sign:'Signature',phone:'No mobile phones',ne:'No non-Ex items incl. lighters',smoke:'No smoking',block:'No smoking in Block 6A',tdim:'Stem',tdim2:'Top bar',fit:'Fits slot'},
+id:{tabcards:'Kartu',tabdash:'Dasbor',tabadmin:'Admin',dByCo:'Anggota per kontraktor',dByCraft:'Anggota per keahlian',dAttention:'Perlu perhatian (tanpa foto atau tanggal induksi)',dNone:'Belum ada',dTotal:'Total kartu',dPhoto:'Dengan foto',dDate:'Dengan tanggal induksi',dMissP:'tanpa foto',dMissD:'tanpa tanggal induksi',aAdd:'Tambah atau ubah pengguna',aEmail:'Email',aRole:'Peran',aIC:'Pengguna IC',aAdmin:'Admin',aSave:'Simpan pengguna',aUsers:'Pengguna',aMembers:'Anggota',aNote:'Pengguna IC hanya melihat dan mengisi anggota kontraktornya sendiri. Admin melihat semuanya. Pengguna baru masuk dengan kode lewat email.',aNeed:'Email dan nama wajib diisi.',aConfirm:'Hapus pengguna ini?',loginhint:'Masuk dengan email Anda. Kami kirim kode 6 digit.',sendcode:'Kirim kode',signin:'Masuk',signout:'Keluar',codesent:'Kode terkirim. Masukkan 6 digit dari email Anda.',saving:'Menyimpan…',title:'Kartu T Muster',sub:'Masuk area plant · Hitung muster',newcard:'Data kartu',name:'Nama',craft:'Keahlian (Craft)',contractor:'Kontraktor',other:'Lainnya',idno:'Nomor identitas',induct:'Induksi Live Plant selesai',photo:'Foto',drophint:'Tarik & lepas foto di sini, atau ketuk +',save:'Simpan kartu',clear:'Kosongkan form',geomt:'Geometri papan T (cm)',gap:'Celah slot papan',lam:'Margin laminasi (tiap sisi)',ov:'Lebar sayap atas (tiap sisi)',clearance:'Total kelonggaran slot',barh:'Tinggi bagian atas (kertas)',stemh:'Tinggi batang (kertas)',preview:'Pratinjau (ukuran asli saat dicetak)',roster:'Kartu & hitung muster',printcards:'Cetak kartu T (A4)',printmuster:'Cetak lembar hitung muster',export:'Ekspor CSV',import:'Impor CSV',induct2:'Induksi',note:'Centang kartu untuk mencetak yang dipilih saja; jika tidak ada yang dicentang, semua dicetak. Cetak 100% / Ukuran asli, A4, tanpa margin.',edit:'Ubah',del:'Hapus',total:'Total kartu',needname:'Nama, craft, kontraktor dan nomor identitas wajib diisi.',confirmdel:'Hapus kartu ini?',mt:'Lembar hitung muster',mdate:'Tanggal',marea:'Area / Titik kumpul',present:'Hadir',missing:'Hilang',cardsissued:'Kartu diterbitkan',counted:'Dihitung di titik kumpul',cmp:'Diperiksa oleh (HSSE / Marshal)',sign:'Tanda tangan',phone:'Dilarang HP',ne:'Dilarang barang non-Ex & korek',smoke:'Dilarang merokok',block:'Dilarang merokok di Blok 6A',tdim:'Batang',tdim2:'Bagian atas',fit:'Muat di slot'},
+ms:{tabcards:'Kad',tabdash:'Papan pemuka',tabadmin:'Admin',dByCo:'Ahli mengikut kontraktor',dByCraft:'Ahli mengikut kemahiran',dAttention:'Perlu perhatian (tiada foto atau tarikh induksi)',dNone:'Belum ada',dTotal:'Jumlah kad',dPhoto:'Dengan foto',dDate:'Dengan tarikh induksi',dMissP:'tiada foto',dMissD:'tiada tarikh induksi',aAdd:'Tambah atau ubah pengguna',aEmail:'E-mel',aRole:'Peranan',aIC:'Pengguna IC',aAdmin:'Admin',aSave:'Simpan pengguna',aUsers:'Pengguna',aMembers:'Ahli',aNote:'Pengguna IC hanya melihat dan mengisi ahli kontraktor sendiri. Admin melihat semua. Pengguna baru log masuk dengan kod melalui e-mel.',aNeed:'E-mel dan nama wajib diisi.',aConfirm:'Padam pengguna ini?',loginhint:'Log masuk dengan e-mel anda. Kami hantar kod 6 digit.',sendcode:'Hantar kod',signin:'Log masuk',signout:'Log keluar',codesent:'Kod dihantar. Masukkan 6 digit dari e-mel anda.',saving:'Menyimpan…',title:'Kad T Muster',sub:'Masuk kawasan loji · Kiraan muster',newcard:'Butiran kad',name:'Nama',craft:'Kemahiran (Craft)',contractor:'Kontraktor',other:'Lain-lain',idno:'Nombor pengenalan',induct:'Induksi Live Plant selesai',photo:'Foto',drophint:'Seret & lepas foto di sini, atau tekan +',save:'Simpan kad',clear:'Kosongkan borang',geomt:'Geometri papan T (cm)',gap:'Jurang slot papan',lam:'Margin laminasi (setiap sisi)',ov:'Lebar sayap atas (setiap sisi)',clearance:'Jumlah kelonggaran slot',barh:'Tinggi bahagian atas (kertas)',stemh:'Tinggi batang (kertas)',preview:'Pratonton (saiz sebenar semasa dicetak)',roster:'Kad & kiraan muster',printcards:'Cetak kad T (A4)',printmuster:'Cetak helaian kiraan muster',export:'Eksport CSV',import:'Import CSV',induct2:'Induksi',note:'Tandakan kad untuk cetak yang dipilih sahaja; jika tiada ditanda, semua dicetak. Cetak 100% / Saiz sebenar, A4, tanpa margin.',edit:'Ubah',del:'Padam',total:'Jumlah kad',needname:'Nama, craft, kontraktor dan nombor pengenalan wajib diisi.',confirmdel:'Padam kad ini?',mt:'Helaian kiraan muster',mdate:'Tarikh',marea:'Kawasan / Titik kumpul',present:'Hadir',missing:'Hilang',cardsissued:'Kad dikeluarkan',counted:'Dikira di titik kumpul',cmp:'Disemak oleh (HSSE / Marshal)',sign:'Tandatangan',phone:'Dilarang telefon',ne:'Dilarang barang bukan-Ex & pemetik api',smoke:'Dilarang merokok',block:'Dilarang merokok di Blok 6A',tdim:'Batang',tdim2:'Bahagian atas',fit:'Muat slot'}
 };
 const WARN={ // text printed on the card itself (English + Bahasa Indonesia)
   phone:['NO MOBILE PHONES','DILARANG BAWA HP'],
@@ -196,13 +231,21 @@ const WARN={ // text printed on the card itself (English + Bahasa Indonesia)
   smoke:['NO SMOKING','DILARANG MEROKOK'],
   block:['NO SMOKING IN BLOCK 6A','DILARANG MEROKOK DI BLOK 6A']
 };
+const CRAFTS=['Pipefitter','Welder','Fabricator','Rigger','Scaffolder','Mechanical Fitter','Electrician','Instrument Technician','Painter / Blaster','Insulator','Civil / Mason','Carpenter','Crane Operator','Heavy Equipment Operator','Driver','Helper / Labourer','Fire Watch','Hole Watch / Standby','QC Inspector','Safety Officer','Foreman','Supervisor','Engineer'];
+function craftOptions(){$('fCraft').innerHTML=CRAFTS.map(c=>`<option>${c}</option>`).join('')+'<option value="__o">OTHER</option>'}
+function craftVal(){const v=$('fCraft').value;return v==='__o'?$('fCraftOther').value.trim().toUpperCase():v}
+function setCraft(v){const m=CRAFTS.find(c=>c.toLowerCase()===String(v||'').toLowerCase());
+  if(m){$('fCraft').value=m;$('fCraftOther').style.display='none';$('fCraftOther').value=''}
+  else{$('fCraft').value='__o';$('fCraftOther').style.display='block';$('fCraftOther').value=v||''}}
 const COL={ECOOILS:'#5E9C34',GSB:'#FBCE07',WEN:'#1F6FB5',KKS:'#F28C28',PBS:'#7B4FA3',SOS:'#00A3A1'};
 function coKey(n){return String(n||'').trim().toUpperCase().replace(/^PT\.\s*/,'')}
 function colorFor(n){return COL[coKey(n)]||'#6b6b6b'}
 function normCo(n){n=String(n||'').trim().toUpperCase();return COL[coKey(n)]?'PT. '+coKey(n):n}
 let lang=(function(){try{return localStorage.getItem('mtc_lang')||'en'}catch(e){return'en'}})();
 let cards=API_URL?[]:(function(){try{return JSON.parse(localStorage.getItem('mtc_cards')||'[]')}catch(e){return[]}})();
-let editId=null, photoData='', photoChanged=false, token=null, tokExp=0;
+let editId=null, photoData='', photoChanged=false, token=null, tokExp=0, me={role:'admin',contractor:''}, users=[];
+const IC_LIST=['PT. WEN','PT. GSB','PT. PBS','PT. KKS'];
+const ALL_CO='<option>PT. ECOOILS</option><option>PT. GSB</option><option>PT. KKS</option><option>PT. WEN</option><option>PT. PBS</option><option>PT. SOS</option><option value="__o">OTHER</option>';
 const $=id=>document.getElementById(id);
 const t=k=>(I18N[lang]&&I18N[lang][k])||I18N.en[k]||k;
 function persist(){if(API_URL)return;try{localStorage.setItem('mtc_cards',JSON.stringify(cards))}catch(e){alert('Storage full – export CSV and remove old photos.')}}
@@ -279,7 +322,7 @@ function cardHTML(c,g){
 function currentForm(){
   const sel=$('fContractor').value, other=$('fContractorOther').value.trim();
   const isO=sel==='__o';
-  return {name:$('fName').value.trim(),craft:$('fCraft').value.trim(),contractorName:isO?other.toUpperCase():sel,idno:$('fId').value.trim(),date:$('fDate').value,photo:photoData};
+  return {name:$('fName').value.trim(),craft:craftVal(),contractorName:isO?other.toUpperCase():sel,idno:$('fId').value.trim(),date:$('fDate').value,photo:photoData};
 }
 function renderPreview(){
   showGeo();
@@ -315,7 +358,7 @@ function applyLang(){
   // the gap label for clearance uses a distinct key
   document.querySelector('label[data-i="clear"]').textContent=t('clearance');
   document.title=t('title');
-  renderPreview();renderRoster();
+  renderPreview();renderRoster();renderDash();renderUsers();
 }
 
 /* ---- photo ---- */
@@ -346,10 +389,11 @@ document.addEventListener('click',e=>{
 });
 
 /* ---- form actions ---- */
-function clearForm(){editId=null;photoData='';photoChanged=false;['fName','fCraft','fId','fDate','fContractorOther'].forEach(i=>$(i).value='');$('fContractor').selectedIndex=0;$('fContractorOther').style.display='none';$('dropImg').style.display='none';$('btnSave').textContent=t('save');renderPreview()}
+function clearForm(){editId=null;photoData='';photoChanged=false;['fName','fId','fDate','fContractorOther','fCraftOther'].forEach(i=>$(i).value='');$('fContractor').selectedIndex=0;$('fCraft').selectedIndex=0;$('fCraftOther').style.display='none';$('fContractorOther').style.display='none';$('dropImg').style.display='none';$('btnSave').textContent=t('save');renderPreview()}
 $('btnClear').onclick=clearForm;
+$('fCraft').onchange=()=>{$('fCraftOther').style.display=$('fCraft').value==='__o'?'block':'none';renderPreview()};
 $('fContractor').onchange=()=>{$('fContractorOther').style.display=$('fContractor').value==='__o'?'block':'none';renderPreview()};
-['fName','fCraft','fId','fDate','fContractorOther','sGap','sClear','sLam','sOv','sBar','sStem'].forEach(i=>$(i).addEventListener('input',renderPreview));
+['fName','fCraft','fCraftOther','fId','fDate','fContractorOther','sGap','sClear','sLam','sOv','sBar','sStem'].forEach(i=>$(i).addEventListener('input',renderPreview));
 window.addEventListener('resize',renderPreview);
 $('btnSave').onclick=async()=>{
   const c=currentForm();
@@ -372,7 +416,7 @@ $('btnSave').onclick=async()=>{
 $('rows').addEventListener('click',async e=>{
   const ed=e.target.dataset.edit,dl=e.target.dataset.del;
   if(ed){const c=cards.find(x=>x.id===ed);if(!c)return;editId=ed;photoData=c.photo||'';
-    $('fName').value=c.name;$('fCraft').value=c.craft;$('fId').value=c.idno;$('fDate').value=c.date||'';
+    $('fName').value=c.name;setCraft(c.craft);$('fId').value=c.idno;$('fDate').value=c.date||'';
     const cn=normCo(c.contractorName);const known=[...$('fContractor').options].some(o=>o.value===cn&&o.value!=='__o');
     if(known){$('fContractor').value=cn;$('fContractorOther').style.display='none'}else{$('fContractor').value='__o';$('fContractorOther').style.display='block';$('fContractorOther').value=c.contractorName||''}
     photoChanged=false;
@@ -445,15 +489,18 @@ async function api(action,payload){
   if(!j.ok){if(j.error==='AUTH_REQUIRED')signedOut();throw new Error(j.error||'Error')}
   return j;
 }
-function signedOut(){token=null;try{localStorage.removeItem('mtc_tok')}catch(e){}showLogin()}
+function signedOut(){token=null;me={role:'admin',contractor:''};try{localStorage.removeItem('mtc_tok')}catch(e){}showLogin()}
 function showLogin(){$('login').style.display='flex';$('lCode').style.display='none';$('lCode').value='';$('lGo').dataset.step='email';$('lGo').textContent=t('sendcode');$('lErr').textContent='';$('who').innerHTML=''}
 async function afterLogin(){
   $('login').style.display='none';
   const r=await api('list');
   cards=r.cards.map(c=>Object.assign({photo:''},c));
-  $('who').innerHTML=esc(r.user.email)+' · <a href="#" id="lOut" style="color:var(--red)">'+t('signout')+'</a>';
-  $('lOut').onclick=async e=>{e.preventDefault();try{await api('logout')}catch(x){}signedOut();cards=[];renderRoster()};
+  me=r.user;applyRole();
+  $('who').innerHTML=esc(r.user.email)+' · '+(me.role==='admin'?'ADMIN':esc(me.contractor))+' · <a href="#" id="lOut" style="color:var(--red)">'+t('signout')+'</a>';
+  $('lOut').onclick=async e=>{e.preventDefault();try{await api('logout')}catch(x){}signedOut();cards=[];users=[];renderRoster();showTab('cards')};
   renderRoster();loadPhotos();
+  let tab='cards';try{tab=localStorage.getItem('mtc_tab')||'cards'}catch(e){}
+  showTab(tab==='admin'&&me.role!=='admin'?'cards':tab);
 }
 async function loadPhotos(){
   const need=cards.filter(c=>c.photoId&&!c.photo).map(c=>c.photoId);
@@ -478,11 +525,65 @@ $('lGo').onclick=async()=>{
   }catch(e){err.style.color='var(--red)';err.textContent=e.message}
   b.disabled=false;
 };
+function applyRole(){
+  const sel=$('fContractor');
+  if(me.role==='ic'){sel.innerHTML='<option>'+esc(me.contractor)+'</option>';sel.disabled=true;$('fContractorOther').style.display='none'}
+  else{sel.disabled=false;sel.innerHTML=ALL_CO}
+  $('tabAdmin').style.display=(API_URL&&me.role==='admin')?'':'none';
+  renderPreview();
+}
+function showTab(n){
+  ['cards','dash','admin'].forEach(k=>$(k).style.display=k===n?(k==='cards'?'grid':'block'):'none');
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===n));
+  try{localStorage.setItem('mtc_tab',n)}catch(e){}
+  if(n==='dash')renderDash();
+  if(n==='admin')loadUsers();
+}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
+function bars(map,colorFn){
+  const keys=Object.keys(map).sort((a,b)=>map[b]-map[a]),max=Math.max(1,...keys.map(k=>map[k]));
+  return keys.map(k=>`<div class="brow"><span class="bl" title="${esc(k)}">${esc(k)}</span><span class="bt"><i style="width:${map[k]/max*100}%;background:${colorFn?colorFn(k):'var(--red)'}"></i></span><b>${map[k]}</b></div>`).join('')||`<div class="none">${t('dNone')}</div>`;
+}
+function renderDash(){
+  const by={},cr={},att=[];let ph=0,dt=0;
+  if(me.role==='admin')IC_LIST.forEach(k=>by[k]=0);else if(me.contractor)by[me.contractor]=0;
+  cards.forEach(c=>{
+    const k=c.contractorName||'—';by[k]=(by[k]||0)+1;const f=c.craft||'—';cr[f]=(cr[f]||0)+1;
+    const hp=!!(c.photo||c.photoId),hd=!!c.date;if(hp)ph++;if(hd)dt++;
+    if(!hp||!hd)att.push(`<div class="att"><b>${esc(c.name)}</b> · ${esc(c.contractorName)} · <span>${[!hp?t('dMissP'):'',!hd?t('dMissD'):''].filter(Boolean).join(', ')}</span></div>`);
+  });
+  $('dKpi').innerHTML=`<span class="chip tot">${t('dTotal')}<b>${cards.length}</b></span><span class="chip">${t('dPhoto')}<b>${ph}</b></span><span class="chip">${t('dDate')}<b>${dt}</b></span>`;
+  $('dCo').innerHTML=bars(by,colorFor);
+  $('dCraft').innerHTML=bars(cr);
+  $('dAtt').innerHTML=att.slice(0,40).join('')||`<div class="none">${t('dNone')}</div>`;
+}
+async function loadUsers(){
+  if(!API_URL||me.role!=='admin')return;
+  try{const r=await api('users');users=r.users;renderUsers()}catch(e){if(e.message!=='AUTH_REQUIRED')alert(e.message)}
+}
+function renderUsers(){
+  $('uRows').innerHTML=users.map(u=>`<tr><td>${esc(u.email)}</td><td>${esc(u.name)}</td><td>${u.role==='admin'?'ADMIN':'IC'}</td><td>${esc(u.contractor||'—')}</td><td>${u.role==='ic'?cards.filter(c=>c.contractorName===u.contractor).length:'—'}</td>
+    <td style="white-space:nowrap"><button class="btn sm alt" data-uedit="${esc(u.email)}">${t('edit')}</button> <button class="btn sm" data-udel="${esc(u.email)}">${t('del')}</button></td></tr>`).join('');
+}
+function clearUser(){['uEmail','uName'].forEach(i=>$(i).value='');$('uRole').value='ic';$('uCon').disabled=false;$('uEmail').readOnly=false}
+$('uRole').onchange=()=>{$('uCon').disabled=$('uRole').value==='admin'};
+$('uClear').onclick=clearUser;
+$('uSave').onclick=async()=>{
+  const u={email:$('uEmail').value.trim(),name:$('uName').value.trim(),role:$('uRole').value,contractor:$('uCon').value};
+  if(!u.email||!u.name){alert(t('aNeed'));return}
+  try{const r=await api('userSave',{user:u});users=r.users;renderUsers();clearUser()}catch(e){if(e.message!=='AUTH_REQUIRED')alert(e.message)}
+};
+$('uRows').addEventListener('click',async e=>{
+  const ed=e.target.dataset.uedit,dl=e.target.dataset.udel;
+  if(ed){const u=users.find(x=>x.email===ed);if(!u)return;$('uEmail').value=u.email;$('uName').value=u.name;$('uRole').value=u.role;if(u.contractor)$('uCon').value=u.contractor;$('uCon').disabled=u.role==='admin';window.scrollTo({top:0,behavior:'smooth'})}
+  if(dl&&confirm(t('aConfirm'))){try{const r=await api('userRemove',{email:dl});users=r.users;renderUsers()}catch(err){if(err.message!=='AUTH_REQUIRED')alert(err.message)}}
+});
 async function boot(){
-  if(!API_URL)return;
+  if(!API_URL){let tab='cards';try{tab=localStorage.getItem('mtc_tab')||'cards'}catch(e){}showTab(tab==='admin'?'cards':tab);return}
   try{const o=JSON.parse(localStorage.getItem('mtc_tok')||'null');if(o&&o.exp>Date.now()){token=o.t;await afterLogin();return}}catch(e){}
   showLogin();
 }
+craftOptions();
 applyLang();
 boot();
 </script>

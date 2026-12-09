@@ -1,37 +1,55 @@
-var VERSION = '1.0.0'; // Muster T-Card backend - bump on every change
+var VERSION = '1.1.0'; // Muster T-Card backend - bump on every change
 /*
- * Muster T-Card backend (Google Apps Script, bound to the "EcoOils Muster T-Card" Google Sheet).
- * Sheets: Cards, Users (allowed sign-in emails), Sessions (30-day sign-ins).
- * Photos are saved as JPEG files in a Drive folder created by setup().
+ * Muster T-Card backend (Google Apps Script; works standalone or attached to a Sheet -
+ * setup() creates the "EcoOils Muster T-Card" Sheet if needed).
+ * Sheets: Cards, Users (who may sign in: role + contractor), Sessions (30-day sign-ins).
+ * Roles: admin = sees and edits everything and manages users; ic = sees and edits only the cards of their own contractor.
+ * Photos are JPEG files in a Drive folder created by setup().
  * Sign-in: emailed 6-digit code -> 30-day session token. No passwords are stored anywhere.
  */
 var SESSION_DAYS = 30;
 var OTP_SECONDS = 600;
 var MAX_PHOTO_CHARS = 600000;
+var IC_LIST = ['PT. WEN', 'PT. GSB', 'PT. PBS', 'PT. KKS']; // the only contractors an IC user can belong to
 var HEAD = {
   Cards: ['id', 'name', 'craft', 'contractor', 'idno', 'date', 'photoId', 'updatedBy', 'updatedAt'],
-  Users: ['email', 'name'],
+  Users: ['email', 'name', 'role', 'contractor'],
   Sessions: ['hash', 'email', 'expires']
 };
 
-/* ---------- one-time setup: run this once from the editor ---------- */
+/* ---------- setup: run once from the editor (safe to run again after an update) ---------- */
 function setup() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
   var props = PropertiesService.getScriptProperties();
+  var ss = SpreadsheetApp.getActiveSpreadsheet(); // null when the script is not attached to a Sheet
+  if (!ss) {
+    var savedId = props.getProperty('SHEET_ID');
+    ss = savedId ? SpreadsheetApp.openById(savedId) : SpreadsheetApp.create('EcoOils Muster T-Card');
+  }
   props.setProperty('SHEET_ID', ss.getId());
   Object.keys(HEAD).forEach(function (n) {
     var sh = ss.getSheetByName(n) || ss.insertSheet(n);
     if (sh.getLastRow() === 0) { sh.appendRow(HEAD[n]); sh.setFrozenRows(1); }
-    sh.getRange(1, 1, sh.getMaxRows(), HEAD[n].length).setNumberFormat('@'); // plain text: keeps ID numbers and dates as typed
+    var have = sh.getDataRange().getValues()[0];
+    HEAD[n].forEach(function (h) { // add any column an older version did not have
+      if (have.indexOf(h) < 0) { sh.getRange(1, have.length + 1).setValue(h); have.push(h); }
+    });
+    sh.getRange(1, 1, sh.getMaxRows(), have.length).setNumberFormat('@'); // plain text: keeps ID numbers and dates as typed
   });
   var blank = ss.getSheetByName('Sheet1');
   if (blank && blank.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(blank);
   if (!props.getProperty('PHOTO_FOLDER')) {
     props.setProperty('PHOTO_FOLDER', DriveApp.createFolder('EcoOils Muster T-Card Photos').getId());
   }
-  var users = ss.getSheetByName('Users');
-  if (users.getLastRow() === 1) users.appendRow([Session.getEffectiveUser().getEmail().toLowerCase(), 'Admin']);
-  Logger.log('Setup done. Add allowed emails in the Users sheet, then Deploy > New deployment > Web app (Execute as: Me, Access: Anyone).');
+  var users = sheet_('Users'), uh = users.getDataRange().getValues()[0], roleCol = uh.indexOf('role') + 1;
+  if (users.getLastRow() === 1) {
+    users.appendRow([Session.getEffectiveUser().getEmail().toLowerCase(), 'Admin', 'admin', '']);
+  } else {
+    rows_('Users').forEach(function (u) { // users from before roles existed had full access, so they become admins
+      if (!str_(u.role)) users.getRange(u._row, roleCol).setValue('admin');
+    });
+  }
+  Logger.log('Sheet: ' + ss.getUrl());
+  Logger.log('Setup done. Add users from the app (Admin tab), then Deploy > Manage deployments > New version.');
 }
 
 /* ---------- web app entry points ---------- */
@@ -59,11 +77,14 @@ function route_(r) {
   if (r.action === 'verifyOtp') return verifyOtp_(r.email, r.code);
   var user = auth_(r.token);
   switch (r.action) {
-    case 'list': return { ok: true, version: VERSION, user: user, cards: listCards_() };
-    case 'save': return save_(user.email, r.card || {});
-    case 'remove': return remove_(r.id);
-    case 'photos': return photos_(r.ids);
+    case 'list': return { ok: true, version: VERSION, user: user, cards: listCards_(user) };
+    case 'save': return save_(user, r.card || {});
+    case 'remove': return remove_(user, r.id);
+    case 'photos': return photos_(user, r.ids);
     case 'logout': return logout_(r.token);
+    case 'users': requireAdmin_(user); return { ok: true, users: listUsers_() };
+    case 'userSave': requireAdmin_(user); return userSave_(r.user || {});
+    case 'userRemove': requireAdmin_(user); return userRemove_(user, r.email);
   }
   throw new Error('Unknown action');
 }
@@ -102,15 +123,72 @@ function normEmail_(e) {
   return String(e == null ? '' : e).trim().toLowerCase();
 }
 
-/* ---------- sign-in: emailed code, then 30-day session ---------- */
+/* ---------- users and roles ---------- */
+function userOut_(o) {
+  var role = str_(o.role).toLowerCase() === 'admin' ? 'admin' : 'ic'; // a blank or unknown role is never admin
+  return { email: normEmail_(o.email), name: str_(o.name), role: role, contractor: role === 'ic' ? str_(o.contractor) : '' };
+}
+
+function listUsers_() {
+  return rows_('Users').map(userOut_);
+}
+
 function userFor_(email) {
   var u = rows_('Users');
   for (var i = 0; i < u.length; i++) {
-    if (normEmail_(u[i].email) === email) return { email: email, name: str_(u[i].name) };
+    if (normEmail_(u[i].email) === email) return userOut_(u[i]);
   }
   return null;
 }
 
+function requireAdmin_(user) {
+  if (user.role !== 'admin') throw new Error('Admin only.');
+}
+
+function userSave_(u) {
+  var email = normEmail_(u.email), name = clean_(u.name, 40), role = u.role === 'admin' ? 'admin' : 'ic';
+  var contractor = role === 'ic' ? clean_(u.contractor, 26) : '';
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Enter a valid email address.');
+  if (!name) throw new Error('Name is required.');
+  if (role === 'ic' && IC_LIST.indexOf(contractor) < 0) throw new Error('An IC user needs one contractor: ' + IC_LIST.join(', ') + '.');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = sheet_('Users'), all = rows_('Users'), vals = [email, name, role, contractor], hit = null;
+    for (var i = 0; i < all.length; i++) if (normEmail_(all[i].email) === email) { hit = all[i]; break; }
+    if (hit && userOut_(hit).role === 'admin' && role !== 'admin' && adminCount_(all) < 2) throw new Error('There must be at least one admin.');
+    if (hit) sh.getRange(hit._row, 1, 1, vals.length).setValues([vals]); else sh.appendRow(vals);
+    return { ok: true, users: listUsers_() };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function adminCount_(all) {
+  return all.filter(function (o) { return userOut_(o).role === 'admin'; }).length;
+}
+
+function userRemove_(me, emailIn) {
+  var email = normEmail_(emailIn);
+  if (email === me.email) throw new Error('You cannot remove yourself.');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var all = rows_('Users');
+    for (var i = 0; i < all.length; i++) {
+      if (normEmail_(all[i].email) === email) {
+        if (userOut_(all[i]).role === 'admin' && adminCount_(all) < 2) throw new Error('There must be at least one admin.');
+        sheet_('Users').deleteRow(all[i]._row); // their sessions stop working at once: every request re-checks this sheet
+        return { ok: true, users: listUsers_() };
+      }
+    }
+    throw new Error('User not found.');
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* ---------- sign-in: emailed code, then 30-day session ---------- */
 function requestOtp_(emailIn) {
   var email = normEmail_(emailIn), cache = CacheService.getScriptCache();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Enter a valid email address.');
@@ -166,7 +244,7 @@ function auth_(token) {
       }
     }
   }
-  var user = email && userFor_(email); // removing an email from Users blocks that person at once
+  var user = email && userFor_(email); // role and contractor are read fresh each time, so changes apply at once
   if (!user) throw new Error('AUTH_REQUIRED');
   return user;
 }
@@ -180,7 +258,12 @@ function logout_(token) {
   return { ok: true };
 }
 
-/* ---------- cards ---------- */
+/* ---------- cards (an IC user only ever sees and touches their own contractor's cards) ---------- */
+function canSee_(user, o) {
+  if (user.role === 'admin') return true;
+  return !!user.contractor && str_(o.contractor) === user.contractor;
+}
+
 function cardOut_(o) {
   return {
     id: str_(o.id), name: str_(o.name), craft: str_(o.craft), contractorName: str_(o.contractor),
@@ -188,13 +271,15 @@ function cardOut_(o) {
   };
 }
 
-function listCards_() {
-  return rows_('Cards').map(cardOut_);
+function listCards_(user) {
+  return rows_('Cards').filter(function (o) { return canSee_(user, o); }).map(cardOut_);
 }
 
-function save_(email, c) {
-  var name = clean_(c.name, 40), craft = clean_(c.craft, 28), con = clean_(c.contractorName, 26);
+function save_(user, c) {
+  var name = clean_(c.name, 40), craft = clean_(c.craft, 28);
+  var con = user.role === 'admin' ? clean_(c.contractorName, 26) : user.contractor; // an IC cannot choose another contractor
   var idno = clean_(c.idno, 20), date = clean_(c.date, 10);
+  if (user.role !== 'admin' && !con) throw new Error('No contractor assigned to your account. Ask the admin.');
   if (!name || !craft || !con || !idno) throw new Error('Name, craft, contractor and ID number are required.');
   if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Bad date.');
   var lock = LockService.getScriptLock();
@@ -203,7 +288,7 @@ function save_(email, c) {
     var sh = sheet_('Cards'), all = rows_('Cards'), old = null;
     if (c.id) {
       for (var i = 0; i < all.length; i++) if (str_(all[i].id) === String(c.id)) { old = all[i]; break; }
-      if (!old) throw new Error('Card not found.');
+      if (!old || !canSee_(user, old)) throw new Error('Card not found.');
     }
     var id = old ? str_(old.id) : Utilities.getUuid();
     var photoId = old ? str_(old.photoId) : '';
@@ -212,21 +297,21 @@ function save_(email, c) {
       if (photoId) trash_(photoId);
       photoId = newId;
     }
-    var vals = [id, name, craft, con, idno, date, photoId, email, new Date().toISOString()];
+    var vals = [id, name, craft, con, idno, date, photoId, user.email, new Date().toISOString()];
     if (old) sh.getRange(old._row, 1, 1, vals.length).setValues([vals]); else sh.appendRow(vals);
-    return { ok: true, card: cardOut_({ id: id, name: name, craft: craft, contractor: con, idno: idno, date: date, photoId: photoId, updatedBy: email, updatedAt: vals[8] }) };
+    return { ok: true, card: cardOut_({ id: id, name: name, craft: craft, contractor: con, idno: idno, date: date, photoId: photoId, updatedBy: user.email, updatedAt: vals[8] }) };
   } finally {
     lock.releaseLock();
   }
 }
 
-function remove_(id) {
+function remove_(user, id) {
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
     var all = rows_('Cards');
     for (var i = 0; i < all.length; i++) {
-      if (str_(all[i].id) === String(id)) {
+      if (str_(all[i].id) === String(id) && canSee_(user, all[i])) {
         if (str_(all[i].photoId)) trash_(str_(all[i].photoId));
         sheet_('Cards').deleteRow(all[i]._row);
         return { ok: true };
@@ -254,10 +339,10 @@ function trash_(fileId) {
   try { DriveApp.getFileById(fileId).setTrashed(true); } catch (e) { /* already gone */ }
 }
 
-function photos_(ids) {
+function photos_(user, ids) {
   if (!Array.isArray(ids)) throw new Error('Bad request');
   var allowed = {};
-  rows_('Cards').forEach(function (o) { if (str_(o.photoId)) allowed[str_(o.photoId)] = true; });
+  rows_('Cards').forEach(function (o) { if (str_(o.photoId) && canSee_(user, o)) allowed[str_(o.photoId)] = true; });
   var out = {};
   ids.slice(0, 10).forEach(function (pid) {
     if (allowed[pid]) out[pid] = 'data:image/jpeg;base64,' + Utilities.base64Encode(DriveApp.getFileById(pid).getBlob().getBytes());
