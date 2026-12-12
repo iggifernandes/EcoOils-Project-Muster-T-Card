@@ -1,4 +1,4 @@
-var VERSION = '1.5.0'; // Muster T-Card backend - bump on every change
+var VERSION = '1.6.0'; // Muster T-Card backend - bump on every change
 /*
  * Muster T-Card backend (Google Apps Script; works standalone or attached to a Sheet -
  * setup() creates the "EcoOils Muster T-Card" Sheet if needed).
@@ -444,10 +444,13 @@ function save_(user, c) {
       if (!old || !canSee_(user, old)) throw new Error('Card not found.');
     }
     if (!old || normId_(old.idno) !== normId_(idno)) { // gate: a new person needs a completed induction signed off by a trainer
-      var ind = findInd_(idno);
+      var ind = findInd_(!old && c.rosterId ? c.rosterId : idno); // the badge number on the card may be corrected; the induction record is found by the ID the person checked in with
       if (!ind || str_(ind.status) !== 'completed') throw new Error('No completed Live Plant induction for this ID number. The trainer must sign them off first.');
       if (user.role !== 'admin' && str_(ind.contractor) !== con) throw new Error('This person is registered under another contractor.');
       name = clean_(ind.name, 40); date = str_(ind.completedAt); // the roster is the source of truth
+    }
+    for (var d = 0; d < all.length; d++) { // one card per badge number
+      if (str_(all[d].id) !== (old ? str_(old.id) : '') && normId_(all[d].idno) === normId_(idno)) throw new Error('A card with this ID number already exists.');
     }
     var id = old ? str_(old.id) : Utilities.getUuid();
     var photoId = old ? str_(old.photoId) : '';

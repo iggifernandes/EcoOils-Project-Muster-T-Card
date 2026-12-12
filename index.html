@@ -115,7 +115,7 @@ nav#tabs button.on{color:var(--red);border-bottom-color:var(--red)}
     <small data-i="sub">Live plant entry · Muster count</small>
   </div>
   <div class="topright">
-    <div class="ver">v1.8.0</div>
+    <div class="ver">v1.9.0</div>
     <div class="lang"><button data-l="en">EN</button><button data-l="id">ID</button><button data-l="ms">MS</button></div>
     <div class="ver" id="who"></div>
   </div>
@@ -257,7 +257,7 @@ nav#tabs button.on{color:var(--red);border-bottom-color:var(--red)}
 <div id="printArea"></div>
 
 <script>
-const VERSION='1.8.0';
+const VERSION='1.9.0';
 const API_URL='https://script.google.com/macros/s/AKfycbylLD6vdPWfkG-jFpBuVrCJ_Daf_DeRC7CWqS4pl2e1is6WNYHhu20Gn0KNlkvGE1NO/exec'; // Apps Script web app
 const I18N={
 en:{tabcards:'Cards',tabdash:'Dashboard',tabadmin:'Admin',dByCo:'Members by contractor',dByCraft:'Members by craft',dAttention:'Needs attention (missing photo or induction date)',dNone:'Nothing yet',dTotal:'Total cards',dPhoto:'With photo',dDate:'With induction date',dMissP:'no photo',dMissD:'no induction date',aAdd:'Add or edit a user',aEmail:'Email',aRole:'Role',aIC:'IC user',aAdmin:'Admin',aSave:'Save user',aUsers:'Users',aMembers:'Members',aNote:"IC users see and enter only their own contractor's members. Admins see everything. New users sign in with an emailed code.",aNeed:'Email and name are required.',aConfirm:'Remove this user?',loginhint:'Sign in with your email. We will send a 6-digit code.',sendcode:'Send code',signin:'Sign in',signout:'Sign out',codesent:'Code sent. Enter the 6 digits from your email.',saving:'Saving…',colt:'',title:'Muster T-Card',sub:'Live plant entry · Muster count',newcard:'Card details',name:'Name',craft:'Craft',contractor:'Contractor',other:'Other',idno:'Identity number',induct:'Live Plant induction completed',photo:'Photo',drophint:'Drag & drop a photo here, or tap +',save:'Save card',clear:'Clear form',geomt:'T-board geometry (cm)',gap:'Board slot gap',lam:'Lamination margin (each side)',ov:'Top bar overhang (each side)',clearance:'Total clearance in slot',barh:'Top bar height (paper)',stemh:'Stem height (paper)',preview:'Live preview (actual size when printed)',roster:'Cards & muster count',printcards:'Print T-cards (A4)',printmuster:'Print muster count sheet',export:'Export CSV',import:'Import CSV',induct2:'Induction',note:'Tick cards to print only those; with none ticked, all cards print. Print at 100% / Actual size, A4, margins none.',edit:'Edit',del:'Delete',total:'Total cards',needname:'Name, craft, contractor and ID number are required.',confirmdel:'Delete this card?',mt:'Muster count sheet',mdate:'Date',marea:'Area / Muster point',present:'Present',missing:'Missing',cardsissued:'Cards issued',counted:'Counted at muster point',cmp:'Checked by (HSSE / Marshal)',sign:'Signature',phone:'No mobile phones',ne:'No non-Ex items incl. lighters',smoke:'No smoking',block:'No smoking in Block 6A',tdim:'Stem',tdim2:'Top bar',fit:'Fits slot'},
@@ -290,7 +290,7 @@ function colorFor(n){return COL[coKey(n)]||'#6b6b6b'}
 function normCo(n){n=String(n||'').trim().toUpperCase();return COL[coKey(n)]?'PT. '+coKey(n):n}
 let lang=(function(){try{return localStorage.getItem('mtc_lang')||'en'}catch(e){return'en'}})();
 let cards=API_URL?[]:(function(){try{return JSON.parse(localStorage.getItem('mtc_cards')||'[]')}catch(e){return[]}})();
-let editId=null, photoData='', photoChanged=false, token=null, pendingSession=null, tokExp=0, me={role:'admin',contractor:''}, users=[], induction=[];
+let rosterId='', editId=null, photoData='', photoChanged=false, token=null, pendingSession=null, tokExp=0, me={role:'admin',contractor:''}, users=[], induction=[];
 const nid=x=>String(x||'').toUpperCase().replace(/\s+/g,'');
 const IC_LIST=['PT. WEN','PT. GSB','PT. PBS','PT. KKS'];
 const ALL_CO='<option>PT. ECOOILS</option><option>PT. GSB</option><option>PT. KKS</option><option>PT. WEN</option><option>PT. PBS</option><option>PT. SOS</option><option value="__o">OTHER</option>';
@@ -455,7 +455,7 @@ $('btnSave').onclick=async()=>{
   if(API_URL){
     btn.disabled=true;const lbl=btn.textContent;btn.textContent=t('saving');
     try{
-      const r=await api('save',{card:{id:editId,name:c.name,craft:c.craft,contractorName:c.contractorName,idno:c.idno,date:c.date,photo:photoChanged?photoData:''}});
+      const r=await api('save',{card:{id:editId,name:c.name,craft:c.craft,contractorName:c.contractorName,idno:c.idno,rosterId:editId?'':rosterId,date:c.date,photo:photoChanged?photoData:''}});
       const nc=Object.assign({},r.card,{photo:photoChanged?photoData:(editId?(cards.find(x=>x.id===editId)||{}).photo:'')||''});
       const i=cards.findIndex(x=>x.id===nc.id);if(i>=0)cards[i]=nc;else cards.push(nc);
       renderRoster();clearForm();
@@ -608,7 +608,7 @@ function applyRole(){
   const tr=me.role==='trainer';$('tabCards').style.display=tr?'none':'';$('tabDash').style.display=tr?'none':'';
   const canSign=me.role==='admin'||tr;$('iAddPanel').style.display=canSign?'':'none';$('iQrPanel').style.display=canSign?'':'none';
   $('pickWrap').style.display=(API_URL&&!tr)?'':'none';
-  ['fName','fId','fDate'].forEach(i=>$(i).readOnly=!!API_URL);
+  ['fName','fDate'].forEach(i=>$(i).readOnly=!!API_URL);$('fId').readOnly=false;
   $('iLink').textContent=location.origin+location.pathname+'?induction=1';
   renderPreview();
 }
@@ -695,11 +695,11 @@ function renderPick(){
 }
 $('fPick').onchange=()=>{
   const i=induction.find(x=>x.idno===$('fPick').value);if(!i)return;
-  editId=null;$('fName').value=i.name;$('fId').value=i.idno;$('fDate').value=i.completedAt||'';setContractor(i.contractorName);if(i.craft)setCraft(i.craft);
+  editId=null;rosterId=i.idno;$('fName').value=i.name;$('fId').value=i.idno;$('fDate').value=i.completedAt||'';setContractor(i.contractorName);if(i.craft)setCraft(i.craft);
   if(me.role==='ic')$('fContractor').value=normCo(me.contractor)||$('fContractor').value;
   renderPreview();
 };
-window.afterClear=()=>{$('fPick').value='';renderPick()};
+window.afterClear=()=>{$('fPick').value='';rosterId='';renderPick()};
 function idOk(v){v=String(v||'').trim().toUpperCase().replace(/\s+/g,'');
   return /^[A-Z0-9][A-Z0-9.\/-]{4,19}$/.test(v)&&/\d/.test(v)&&!/^(.)\1+$/.test(v)&&!/(TEST|DUMMY|SAMPLE|XXXX|NONE|NULL|NA\/A)/.test(v)}
 const IND_CO=['PT. ECOOILS','PT. GSB','PT. KKS','PT. WEN','PT. PBS','PT. SOS'];
