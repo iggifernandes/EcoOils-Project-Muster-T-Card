@@ -1,4 +1,4 @@
-var VERSION = '1.4.0'; // Muster T-Card backend - bump on every change
+var VERSION = '1.5.0'; // Muster T-Card backend - bump on every change
 /*
  * Muster T-Card backend (Google Apps Script; works standalone or attached to a Sheet -
  * setup() creates the "EcoOils Muster T-Card" Sheet if needed).
@@ -318,6 +318,12 @@ function logout_(token) {
 }
 
 /* ---------- induction roster: the gate for T-cards ---------- */
+// A proper company ID / badge number: 4-20 letters, digits, - . /, at least one digit, no obvious placeholder.
+function idOk_(s) {
+  var v = normId_(s);
+  return /^[A-Z0-9][A-Z0-9.\/-]{4,19}$/.test(v) && /\d/.test(v) && !/^(.)\1+$/.test(v) && !/(TEST|DUMMY|SAMPLE|XXXX|NONE|NULL|NA\/A)/.test(v);
+}
+
 function normId_(s) {
   return clean_(s, 20).toUpperCase().replace(/\s+/g, '');
 }
@@ -353,6 +359,7 @@ function today_() {
 function checkin_(r) {
   var name = clean_(r.name, 40), idno = normId_(r.idno), con = clean_(r.contractorName, 26), craft = clean_(r.craft, 28);
   if (!name || !idno || !con || !craft) throw new Error('Name, ID number, craft and contractor are required.');
+  if (!idOk_(idno)) throw new Error('Enter a proper company ID / badge number (5-20 letters or digits, at least one digit).');
   var cache = CacheService.getScriptCache(), minute = 'ci_all_' + Math.floor(Date.now() / 60000);
   var n = Number(cache.get(minute) || 0);
   if (n > 60) throw new Error('Busy. Try again in a minute.');
@@ -373,6 +380,7 @@ function checkin_(r) {
 function inductSave_(user, r) {
   var name = clean_(r.name, 40), idno = normId_(r.idno), con = clean_(r.contractorName, 26), date = clean_(r.date, 10) || today_(), craft = clean_(r.craft, 28);
   if (!name || !idno || !con) throw new Error('Name, ID number and contractor are required.');
+  if (!idOk_(idno)) throw new Error('Enter a proper company ID / badge number (5-20 letters or digits, at least one digit).');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Bad date.');
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -426,6 +434,7 @@ function save_(user, c) {
   if (user.role !== 'admin' && !con) throw new Error('No contractor assigned to your account. Ask the admin.');
   if (!name || !craft || !con || !idno) throw new Error('Name, craft, contractor and ID number are required.');
   if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Bad date.');
+  if (!idOk_(idno)) throw new Error('Enter a proper company ID / badge number (5-20 letters or digits, at least one digit).');
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
@@ -442,6 +451,8 @@ function save_(user, c) {
     }
     var id = old ? str_(old.id) : Utilities.getUuid();
     var photoId = old ? str_(old.photoId) : '';
+    if (!c.photo && !photoId) throw new Error('A photo is required before the T-Card can be made.');
+    if (!date) throw new Error('The induction date is required.');
     if (c.photo) {
       var newId = savePhoto_(c.photo, id);
       if (photoId) trash_(photoId);
