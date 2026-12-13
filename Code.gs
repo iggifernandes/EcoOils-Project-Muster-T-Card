@@ -1,4 +1,4 @@
-var VERSION = '1.6.0'; // Muster T-Card backend - bump on every change
+var VERSION = '1.7.0'; // Muster T-Card backend - bump on every change
 /*
  * Muster T-Card backend (Google Apps Script; works standalone or attached to a Sheet -
  * setup() creates the "EcoOils Muster T-Card" Sheet if needed).
@@ -13,7 +13,7 @@ var MAX_PHOTO_CHARS = 600000;
 var IC_LIST = ['PT. WEN', 'PT. GSB', 'PT. PBS', 'PT. KKS']; // the only contractors an IC user can belong to
 var FORM_URL = 'https://forms.cloud.microsoft/Pages/ResponsePage.aspx?id=a40AkITMGEmQzmejDWDyxXIx4zeLKi9OiBrNj_y0GZ9UMlU1OFVaRENUSUNYRVlIU005RkZSWUw4Mi4u&origin=QRCode'; // Microsoft Forms induction assessment
 var HEAD = {
-  Cards: ['id', 'name', 'craft', 'contractor', 'idno', 'date', 'photoId', 'updatedBy', 'updatedAt'],
+  Cards: ['id', 'name', 'craft', 'contractor', 'idno', 'date', 'photoId', 'updatedBy', 'updatedAt', 'route', 'verified', 'verifiedBy', 'verifiedAt'],
   Users: ['email', 'name', 'role', 'contractor', 'pinHash'],
   Sessions: ['hash', 'email', 'expires'],
   Induction: ['idno', 'name', 'contractor', 'startedAt', 'status', 'completedAt', 'trainer', 'craft']
@@ -85,6 +85,8 @@ function route_(r) {
     case 'induction': return { ok: true, induction: listInduction_(user) };
     case 'inductSave': requireTrainer_(user); return inductSave_(user, r);
     case 'inductRemove': requireAdmin_(user); return inductRemove_(user, r.idno);
+    case 'verifyIds': requireAdmin_(user); return verifyIds_(user, r.ids);
+    case 'verifyCard': requireAdmin_(user); return verifyCard_(user, r.id, r.value);
     case 'save': return save_(user, r.card || {});
     case 'remove': return remove_(user, r.id);
     case 'photos': return photos_(user, r.ids);
@@ -418,7 +420,8 @@ function canSee_(user, o) {
 function cardOut_(o) {
   return {
     id: str_(o.id), name: str_(o.name), craft: str_(o.craft), contractorName: str_(o.contractor),
-    idno: str_(o.idno), date: str_(o.date), photoId: str_(o.photoId), updatedBy: str_(o.updatedBy), updatedAt: str_(o.updatedAt)
+    idno: str_(o.idno), date: str_(o.date), photoId: str_(o.photoId), updatedBy: str_(o.updatedBy), updatedAt: str_(o.updatedAt),
+    route: str_(o.route), verified: str_(o.verified) === 'yes' ? 'yes' : 'no', verifiedBy: str_(o.verifiedBy), verifiedAt: str_(o.verifiedAt)
   };
 }
 
@@ -443,11 +446,23 @@ function save_(user, c) {
       for (var i = 0; i < all.length; i++) if (str_(all[i].id) === String(c.id)) { old = all[i]; break; }
       if (!old || !canSee_(user, old)) throw new Error('Card not found.');
     }
-    if (!old || normId_(old.idno) !== normId_(idno)) { // gate: a new person needs a completed induction signed off by a trainer
+    var routeOut = old ? str_(old.route) : (c.route === 'ops' ? 'ops' : 'video');
+    var verified = old ? str_(old.verified) : '', vBy = old ? str_(old.verifiedBy) : '', vAt = old ? str_(old.verifiedAt) : '';
+    if (!old || normId_(old.idno) !== normId_(idno)) { // gate: a new person needs a completed induction, or an in-person (Operations) induction that stays unverified until the admin checks it
       var ind = findInd_(!old && c.rosterId ? c.rosterId : idno); // the badge number on the card may be corrected; the induction record is found by the ID the person checked in with
-      if (!ind || str_(ind.status) !== 'completed') throw new Error('No completed Live Plant induction for this ID number. The trainer must sign them off first.');
-      if (user.role !== 'admin' && str_(ind.contractor) !== con) throw new Error('This person is registered under another contractor.');
-      name = clean_(ind.name, 40); date = str_(ind.completedAt); // the roster is the source of truth
+      var done = !!ind && str_(ind.status) === 'completed';
+      routeOut = c.route === 'ops' ? 'ops' : 'video';
+      if (done) {
+        if (user.role !== 'admin' && str_(ind.contractor) !== con) throw new Error('This person is registered under another contractor.');
+        name = clean_(ind.name, 40); date = str_(ind.completedAt); // the roster is the source of truth
+        verified = 'yes'; vBy = str_(ind.trainer); vAt = str_(ind.completedAt);
+      } else if (routeOut === 'ops') {
+        if (!date) throw new Error('The induction date is required.');
+        if (date > today_()) throw new Error('The induction date cannot be in the future.');
+        verified = 'no'; vBy = ''; vAt = '';
+      } else {
+        throw new Error('No completed Live Plant induction for this ID number. The trainer must sign them off first, or choose the in-person (Operations) route.');
+      }
     }
     for (var d = 0; d < all.length; d++) { // one card per badge number
       if (str_(all[d].id) !== (old ? str_(old.id) : '') && normId_(all[d].idno) === normId_(idno)) throw new Error('A card with this ID number already exists.');
@@ -461,9 +476,63 @@ function save_(user, c) {
       if (photoId) trash_(photoId);
       photoId = newId;
     }
-    var vals = [id, name, craft, con, idno, date, photoId, user.email, new Date().toISOString()];
+    var vals = [id, name, craft, con, idno, date, photoId, user.email, new Date().toISOString(), routeOut, verified, vBy, vAt];
     if (old) sh.getRange(old._row, 1, 1, vals.length).setValues([vals]); else sh.appendRow(vals);
-    return { ok: true, card: cardOut_({ id: id, name: name, craft: craft, contractor: con, idno: idno, date: date, photoId: photoId, updatedBy: user.email, updatedAt: vals[8] }) };
+    return { ok: true, card: cardOut_({ id: id, name: name, craft: craft, contractor: con, idno: idno, date: date, photoId: photoId, updatedBy: user.email, updatedAt: vals[8], route: routeOut, verified: verified, verifiedBy: vBy, verifiedAt: vAt }) };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function verifyCols_() {
+  var h = sheet_('Cards').getDataRange().getValues()[0], cols = { verified: h.indexOf('verified') + 1, by: h.indexOf('verifiedBy') + 1, at: h.indexOf('verifiedAt') + 1 };
+  if (!cols.verified || !cols.by || !cols.at) throw new Error('Run setup once in the Apps Script editor to add the verification columns.');
+  return cols;
+}
+
+// Admin pastes the ID numbers from the Operations induction list: matching cards become verified.
+function verifyIds_(user, ids) {
+  if (!Array.isArray(ids)) throw new Error('Bad request');
+  var set = {}, list = [];
+  ids.forEach(function (x) { var k = normId_(x); if (k && !set[k]) { set[k] = 1; list.push(k); } });
+  if (!list.length) throw new Error('Paste at least one ID number.');
+  if (list.length > 3000) throw new Error('Too many ID numbers at once (limit 3000).');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var cols = verifyCols_(), sh = sheet_('Cards'), all = rows_('Cards'), seen = {}, now = 0, already = 0, stamp = new Date().toISOString();
+    all.forEach(function (o) {
+      var k = normId_(o.idno);
+      if (!set[k]) return;
+      seen[k] = 1;
+      if (str_(o.verified) === 'yes') { already++; return; }
+      sh.getRange(o._row, cols.verified).setValue('yes');
+      sh.getRange(o._row, cols.by).setValue(user.email);
+      sh.getRange(o._row, cols.at).setValue(stamp);
+      now++;
+    });
+    var notCarded = list.filter(function (k) { return !seen[k]; });
+    return { ok: true, verifiedNow: now, alreadyVerified: already, notCarded: notCarded.slice(0, 200), notCardedCount: notCarded.length, cards: listCards_(user) };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function verifyCard_(user, id, value) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var cols = verifyCols_(), all = rows_('Cards'), sh = sheet_('Cards');
+    for (var i = 0; i < all.length; i++) {
+      if (str_(all[i].id) === String(id)) {
+        var yes = value === 'yes';
+        sh.getRange(all[i]._row, cols.verified).setValue(yes ? 'yes' : 'no');
+        sh.getRange(all[i]._row, cols.by).setValue(yes ? user.email : '');
+        sh.getRange(all[i]._row, cols.at).setValue(yes ? new Date().toISOString() : '');
+        return { ok: true, cards: listCards_(user) };
+      }
+    }
+    throw new Error('Card not found.');
   } finally {
     lock.releaseLock();
   }
