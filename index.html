@@ -118,7 +118,7 @@ nav#tabs button.on{color:var(--red);border-bottom-color:var(--red)}
     <small data-i="sub">Live plant entry · Muster count</small>
   </div>
   <div class="topright">
-    <div class="ver">v2.4.0</div>
+    <div class="ver">v2.5.0</div>
     <div class="lang"><button data-l="en">EN</button><button data-l="id">ID</button><button data-l="ms">MS</button></div>
     <div class="ver" id="who"></div>
   </div>
@@ -268,7 +268,7 @@ nav#tabs button.on{color:var(--red);border-bottom-color:var(--red)}
 <div id="printArea"></div>
 
 <script>
-const VERSION='2.4.0';
+const VERSION='2.5.0';
 const API_URL='https://script.google.com/macros/s/AKfycbylLD6vdPWfkG-jFpBuVrCJ_Daf_DeRC7CWqS4pl2e1is6WNYHhu20Gn0KNlkvGE1NO/exec'; // Apps Script web app
 const I18N={
 en:{tabcards:'Cards',tabdash:'Dashboard',tabadmin:'Admin',dByCo:'Members by contractor',dByCraft:'Members by craft',dAttention:'Needs attention (missing photo or induction date)',dNone:'Nothing yet',dTotal:'Total cards',dPhoto:'With photo',dDate:'With induction date',dMissP:'no photo',dMissD:'no induction date',aAdd:'Add or edit a user',aEmail:'Email',aRole:'Role',aIC:'IC user',aAdmin:'Admin',aSave:'Save user',aUsers:'Users',aMembers:'Members',aNote:"IC users see and enter only their own contractor's members. Admins see everything. New users sign in with an emailed code.",aNeed:'Email and name are required.',aConfirm:'Remove this user?',loginhint:'Sign in with your email. We will send a 6-digit code.',sendcode:'Send code',signin:'Sign in',signout:'Sign out',codesent:'Code sent. Enter the 6 digits from your email.',saving:'Saving…',colt:'',title:'Muster T-Card',sub:'Live plant entry · Muster count',newcard:'Card details',name:'Name',craft:'Craft',contractor:'Contractor',other:'Other',idno:'Identity number',induct:'Live Plant induction completed',photo:'Photo',drophint:'Drag & drop a photo here, or tap +',save:'Save card',clear:'Clear form',geomt:'T-board geometry (cm)',gap:'Board slot gap',lam:'Lamination margin (each side)',ov:'Top bar overhang (each side)',clearance:'Total clearance in slot',barh:'Top bar height (paper)',stemh:'Stem height (paper)',preview:'Live preview (actual size when printed)',roster:'Cards & muster count',printcards:'Print T-cards (A4)',printmuster:'Print muster count sheet',export:'Export CSV',import:'Import CSV',induct2:'Induction',note:'Tick cards to print only those; with none ticked, all cards print. Print at 100% / Actual size, A4, margins none.',edit:'Edit',del:'Delete',total:'Total cards',needname:'Name, craft, contractor and ID number are required.',confirmdel:'Delete this card?',mt:'Muster count sheet',mdate:'Date',marea:'Area / Muster point',present:'Present',missing:'Missing',cardsissued:'Cards issued',counted:'Counted at muster point',cmp:'Checked by (HSSE / Marshal)',sign:'Signature',phone:'No mobile phones',ne:'No non-Ex items incl. lighters',smoke:'No smoking',block:'No smoking in Block 6A',tdim:'Stem',tdim2:'Top bar',fit:'Fits slot'},
@@ -574,7 +574,7 @@ async function api(action,payload){
   if(!j.ok){if(j.error==='AUTH_REQUIRED')signedOut();throw new Error(j.error||'Error')}
   return j;
 }
-function signedOut(){token=null;induction=[];me={role:'admin',contractor:''};try{localStorage.removeItem('mtc_tok')}catch(e){}showLogin()}
+function signedOut(){phClear();token=null;induction=[];me={role:'admin',contractor:''};try{localStorage.removeItem('mtc_tok')}catch(e){}showLogin()}
 function loginStep(step){
   const b=$('lGo');b.dataset.step=step;
   $('lEmail').style.display=step==='newpin'?'none':'';
@@ -605,12 +605,31 @@ async function afterLogin(){
   if(me.role==='trainer')tab='induct';else if(tab==='admin'&&me.role!=='admin')tab='cards';
   showTab(tab);
 }
+/* photo cache on this device: a photo id never changes its picture (a new upload gets a new id), so it is safe to keep */
+const PH_DB='mtc_photos';
+function phDb(){return new Promise(res=>{try{const q=indexedDB.open(PH_DB,1);q.onupgradeneeded=()=>q.result.createObjectStore('p');q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)}catch(e){res(null)}})}
+async function phGet(ids){const db=await phDb(),out={};if(!db)return out;
+  await Promise.all(ids.map(id=>new Promise(r=>{try{const q=db.transaction('p').objectStore('p').get(id);q.onsuccess=()=>{if(q.result)out[id]=q.result;r()};q.onerror=()=>r()}catch(e){r()}})));return out}
+async function phPut(map){const db=await phDb();if(!db)return;try{const tx=db.transaction('p','readwrite'),st=tx.objectStore('p');Object.keys(map).forEach(k=>st.put(map[k],k))}catch(e){}}
+function phClear(){try{indexedDB.deleteDatabase(PH_DB)}catch(e){}}
+let phBusy=false;
 async function loadPhotos(){
-  const need=cards.filter(c=>c.photoId&&!c.photo).map(c=>c.photoId);
-  for(let i=0;i<need.length;i+=6){
-    try{const r=await api('photos',{ids:need.slice(i,i+6)});
-      cards.forEach(c=>{if(c.photoId&&r.photos[c.photoId])c.photo=r.photos[c.photoId]});renderRoster()}catch(e){break}
-  }
+  if(phBusy)return;phBusy=true;
+  try{
+    let need=cards.filter(c=>c.photoId&&!c.photo).map(c=>c.photoId);
+    if(!need.length)return;
+    const hit=await phGet(need);
+    if(Object.keys(hit).length){cards.forEach(c=>{if(c.photoId&&hit[c.photoId])c.photo=hit[c.photoId]});renderRoster()}
+    need=need.filter(id=>!hit[id]);
+    const batches=[];for(let i=0;i<need.length;i+=10)batches.push(need.slice(i,i+10));
+    let next=0,dirty=false;
+    const flush=()=>{if(dirty){dirty=false;renderRoster()}};
+    const tick=setInterval(flush,700);
+    const worker=async()=>{while(next<batches.length){const ids=batches[next++];
+      try{const r=await api('photos',{ids});cards.forEach(c=>{if(c.photoId&&r.photos[c.photoId])c.photo=r.photos[c.photoId]});phPut(r.photos);dirty=true}catch(e){if(e.message==='AUTH_REQUIRED')next=batches.length}}};
+    await Promise.all([worker(),worker(),worker(),worker()]);
+    clearInterval(tick);flush();
+  }finally{phBusy=false}
 }
 $('lForgot').onclick=e=>{e.preventDefault();$('lErr').textContent='';loginStep('email')};
 $('lBack').onclick=e=>{e.preventDefault();$('lErr').textContent='';loginStep('pin')};

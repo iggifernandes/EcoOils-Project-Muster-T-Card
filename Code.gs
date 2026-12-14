@@ -1,4 +1,4 @@
-var VERSION = '1.9.0'; // Muster T-Card backend - bump on every change
+var VERSION = '2.0.0'; // Muster T-Card backend - bump on every change
 /*
  * Muster T-Card backend (Google Apps Script; works standalone or attached to a Sheet -
  * setup() creates the "EcoOils Muster T-Card" Sheet if needed).
@@ -586,9 +586,17 @@ function photos_(user, ids) {
   if (!Array.isArray(ids)) throw new Error('Bad request');
   var allowed = {};
   rows_('Cards').forEach(function (o) { if (str_(o.photoId) && canSee_(user, o)) allowed[str_(o.photoId)] = true; });
-  var out = {};
-  ids.slice(0, 10).forEach(function (pid) {
-    if (allowed[pid]) out[pid] = 'data:image/jpeg;base64,' + Utilities.base64Encode(DriveApp.getFileById(pid).getBlob().getBytes());
+  var want = ids.slice(0, 10).filter(function (pid) { return allowed[pid]; }), out = {};
+  var cache = CacheService.getScriptCache(), cached = {};
+  try { cached = cache.getAll(want.map(function (pid) { return 'ph:' + pid; })); } catch (e) { cached = {}; }
+  var toPut = {};
+  want.forEach(function (pid) {
+    var hit = cached['ph:' + pid];
+    if (hit) { out[pid] = hit; return; }
+    var data = 'data:image/jpeg;base64,' + Utilities.base64Encode(DriveApp.getFileById(pid).getBlob().getBytes());
+    out[pid] = data;
+    if (data.length < 95000) toPut['ph:' + pid] = data; // the cache holds up to 100 KB per entry; a photo id never changes its picture
   });
+  try { if (Object.keys(toPut).length) cache.putAll(toPut, 21600); } catch (e) { /* cache is only a speed-up */ }
   return { ok: true, photos: out };
 }
