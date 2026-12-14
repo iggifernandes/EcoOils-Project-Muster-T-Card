@@ -1,4 +1,4 @@
-var VERSION = '1.7.0'; // Muster T-Card backend - bump on every change
+var VERSION = '1.8.0'; // Muster T-Card backend - bump on every change
 /*
  * Muster T-Card backend (Google Apps Script; works standalone or attached to a Sheet -
  * setup() creates the "EcoOils Muster T-Card" Sheet if needed).
@@ -12,8 +12,9 @@ var OTP_SECONDS = 600;
 var MAX_PHOTO_CHARS = 600000;
 var IC_LIST = ['PT. WEN', 'PT. GSB', 'PT. PBS', 'PT. KKS']; // the only contractors an IC user can belong to
 var FORM_URL = 'https://forms.cloud.microsoft/Pages/ResponsePage.aspx?id=a40AkITMGEmQzmejDWDyxXIx4zeLKi9OiBrNj_y0GZ9UMlU1OFVaRENUSUNYRVlIU005RkZSWUw4Mi4u&origin=QRCode'; // Microsoft Forms induction assessment
+var OWNER_EMAILS = ['ignatius.ambrosio@ecooils.com.my', 'iggifernandes@gmail.com']; // only these admins can see who created / last edited a card
 var HEAD = {
-  Cards: ['id', 'name', 'craft', 'contractor', 'idno', 'date', 'photoId', 'updatedBy', 'updatedAt', 'route', 'verified', 'verifiedBy', 'verifiedAt'],
+  Cards: ['id', 'name', 'craft', 'contractor', 'idno', 'date', 'photoId', 'updatedBy', 'updatedAt', 'route', 'verified', 'verifiedBy', 'verifiedAt', 'createdBy', 'createdAt'],
   Users: ['email', 'name', 'role', 'contractor', 'pinHash'],
   Sessions: ['hash', 'email', 'expires'],
   Induction: ['idno', 'name', 'contractor', 'startedAt', 'status', 'completedAt', 'trainer', 'craft']
@@ -417,16 +418,23 @@ function canSee_(user, o) {
   return !!user.contractor && str_(o.contractor) === user.contractor;
 }
 
-function cardOut_(o) {
-  return {
+function isOwner_(user) { return !!user && user.role === 'admin' && OWNER_EMAILS.indexOf(String(user.email || '').toLowerCase()) >= 0; }
+
+function cardOut_(o, user) {
+  var out = {
     id: str_(o.id), name: str_(o.name), craft: str_(o.craft), contractorName: str_(o.contractor),
-    idno: str_(o.idno), date: str_(o.date), photoId: str_(o.photoId), updatedBy: str_(o.updatedBy), updatedAt: str_(o.updatedAt),
+    idno: str_(o.idno), date: str_(o.date), photoId: str_(o.photoId),
     route: str_(o.route), verified: str_(o.verified) === 'yes' ? 'yes' : 'no', verifiedBy: str_(o.verifiedBy), verifiedAt: str_(o.verifiedAt)
   };
+  if (isOwner_(user)) { // who made / last changed the card: visible to the owner only
+    out.createdBy = str_(o.createdBy); out.createdAt = str_(o.createdAt);
+    out.updatedBy = str_(o.updatedBy); out.updatedAt = str_(o.updatedAt);
+  }
+  return out;
 }
 
 function listCards_(user) {
-  return rows_('Cards').filter(function (o) { return canSee_(user, o); }).map(cardOut_);
+  return rows_('Cards').filter(function (o) { return canSee_(user, o); }).map(function (o) { return cardOut_(o, user); });
 }
 
 function save_(user, c) {
@@ -476,9 +484,11 @@ function save_(user, c) {
       if (photoId) trash_(photoId);
       photoId = newId;
     }
-    var vals = [id, name, craft, con, idno, date, photoId, user.email, new Date().toISOString(), routeOut, verified, vBy, vAt];
+    var nowIso = new Date().toISOString();
+    var cBy = old ? str_(old.createdBy) : user.email, cAt = old ? str_(old.createdAt) : nowIso; // set once, never changed
+    var vals = [id, name, craft, con, idno, date, photoId, user.email, nowIso, routeOut, verified, vBy, vAt, cBy, cAt];
     if (old) sh.getRange(old._row, 1, 1, vals.length).setValues([vals]); else sh.appendRow(vals);
-    return { ok: true, card: cardOut_({ id: id, name: name, craft: craft, contractor: con, idno: idno, date: date, photoId: photoId, updatedBy: user.email, updatedAt: vals[8], route: routeOut, verified: verified, verifiedBy: vBy, verifiedAt: vAt }) };
+    return { ok: true, card: cardOut_({ id: id, name: name, craft: craft, contractor: con, idno: idno, date: date, photoId: photoId, updatedBy: user.email, updatedAt: vals[8], route: routeOut, verified: verified, verifiedBy: vBy, verifiedAt: vAt, createdBy: cBy, createdAt: cAt }, user) };
   } finally {
     lock.releaseLock();
   }
