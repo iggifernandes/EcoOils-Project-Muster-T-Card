@@ -118,7 +118,7 @@ nav#tabs button.on{color:var(--red);border-bottom-color:var(--red)}
     <small data-i="sub">Live plant entry · Muster count</small>
   </div>
   <div class="topright">
-    <div class="ver">v2.3.4</div>
+    <div class="ver">v2.4.0</div>
     <div class="lang"><button data-l="en">EN</button><button data-l="id">ID</button><button data-l="ms">MS</button></div>
     <div class="ver" id="who"></div>
   </div>
@@ -223,7 +223,7 @@ nav#tabs button.on{color:var(--red);border-bottom-color:var(--red)}
     <label data-i="name">Name</label><input id="uName" maxlength="40" autocomplete="off">
     <div class="two">
       <div><label data-i="aRole">Role</label><select id="uRole"><option value="ic" data-i="aIC">IC user</option><option value="trainer" data-i="aTrainer">Trainer</option><option value="admin" data-i="aAdmin">Admin</option></select></div>
-      <div><label data-i="contractor">Contractor</label><select id="uCon"><option>PT. WEN</option><option>PT. GSB</option><option>PT. PBS</option><option>PT. KKS</option></select></div>
+      <div><label data-i="contractor">Contractor</label><select id="uCon"><option>PT. WEN</option><option>PT. GSB</option><option>PT. PBS</option><option>PT. KKS</option><option value="__o">OTHER</option></select><input id="uConOther" style="display:none;margin-top:6px;text-transform:uppercase" maxlength="26" placeholder="Contractor / company"></div>
     </div>
     <div><button class="btn" id="uSave" data-i="aSave">Save user</button><button class="btn alt" id="uClear" data-i="clear">Clear form</button></div>
     <div class="warnbox" data-i="aNote">IC users see and enter only their own contractor's members. Admins see everything. New users sign in with an emailed code.</div>
@@ -268,7 +268,7 @@ nav#tabs button.on{color:var(--red);border-bottom-color:var(--red)}
 <div id="printArea"></div>
 
 <script>
-const VERSION='2.3.4';
+const VERSION='2.4.0';
 const API_URL='https://script.google.com/macros/s/AKfycbylLD6vdPWfkG-jFpBuVrCJ_Daf_DeRC7CWqS4pl2e1is6WNYHhu20Gn0KNlkvGE1NO/exec'; // Apps Script web app
 const I18N={
 en:{tabcards:'Cards',tabdash:'Dashboard',tabadmin:'Admin',dByCo:'Members by contractor',dByCraft:'Members by craft',dAttention:'Needs attention (missing photo or induction date)',dNone:'Nothing yet',dTotal:'Total cards',dPhoto:'With photo',dDate:'With induction date',dMissP:'no photo',dMissD:'no induction date',aAdd:'Add or edit a user',aEmail:'Email',aRole:'Role',aIC:'IC user',aAdmin:'Admin',aSave:'Save user',aUsers:'Users',aMembers:'Members',aNote:"IC users see and enter only their own contractor's members. Admins see everything. New users sign in with an emailed code.",aNeed:'Email and name are required.',aConfirm:'Remove this user?',loginhint:'Sign in with your email. We will send a 6-digit code.',sendcode:'Send code',signin:'Sign in',signout:'Sign out',codesent:'Code sent. Enter the 6 digits from your email.',saving:'Saving…',colt:'',title:'Muster T-Card',sub:'Live plant entry · Muster count',newcard:'Card details',name:'Name',craft:'Craft',contractor:'Contractor',other:'Other',idno:'Identity number',induct:'Live Plant induction completed',photo:'Photo',drophint:'Drag & drop a photo here, or tap +',save:'Save card',clear:'Clear form',geomt:'T-board geometry (cm)',gap:'Board slot gap',lam:'Lamination margin (each side)',ov:'Top bar overhang (each side)',clearance:'Total clearance in slot',barh:'Top bar height (paper)',stemh:'Stem height (paper)',preview:'Live preview (actual size when printed)',roster:'Cards & muster count',printcards:'Print T-cards (A4)',printmuster:'Print muster count sheet',export:'Export CSV',import:'Import CSV',induct2:'Induction',note:'Tick cards to print only those; with none ticked, all cards print. Print at 100% / Actual size, A4, margins none.',edit:'Edit',del:'Delete',total:'Total cards',needname:'Name, craft, contractor and ID number are required.',confirmdel:'Delete this card?',mt:'Muster count sheet',mdate:'Date',marea:'Area / Muster point',present:'Present',missing:'Missing',cardsissued:'Cards issued',counted:'Counted at muster point',cmp:'Checked by (HSSE / Marshal)',sign:'Signature',phone:'No mobile phones',ne:'No non-Ex items incl. lighters',smoke:'No smoking',block:'No smoking in Block 6A',tdim:'Stem',tdim2:'Top bar',fit:'Fits slot'},
@@ -694,17 +694,19 @@ function renderUsers(){
   $('uRows').innerHTML=users.map(u=>`<tr><td>${esc(u.email)}</td><td>${esc(u.name)}</td><td>${u.role==='admin'?'ADMIN':u.role==='trainer'?'TRAINER':'IC'}</td><td>${esc(u.contractor||'—')}</td><td>${u.role==='ic'?cards.filter(c=>c.contractorName===u.contractor).length:'—'}</td>
     <td style="white-space:nowrap"><button class="btn sm alt" data-uedit="${esc(u.email)}">${t('edit')}</button> <button class="btn sm" data-udel="${esc(u.email)}">${t('del')}</button></td></tr>`).join('');
 }
-function clearUser(){['uEmail','uName'].forEach(i=>$(i).value='');$('uRole').value='ic';$('uCon').disabled=false;$('uEmail').readOnly=false}
-$('uRole').onchange=()=>{$('uCon').disabled=$('uRole').value!=='ic'};
+function clearUser(){['uEmail','uName','uConOther'].forEach(i=>$(i).value='');$('uConOther').style.display='none';$('uCon').selectedIndex=0;$('uRole').value='ic';$('uCon').disabled=false;$('uEmail').readOnly=false}
+$('uRole').onchange=()=>{$('uCon').disabled=$('uRole').value!=='ic';uConShow()};
+function uConShow(){$('uConOther').style.display=$('uRole').value==='ic'&&$('uCon').value==='__o'?'block':'none'}
+$('uCon').onchange=uConShow;
 $('uClear').onclick=clearUser;
 $('uSave').onclick=async()=>{
-  const u={email:$('uEmail').value.trim(),name:$('uName').value.trim(),role:$('uRole').value,contractor:$('uCon').value};
+  const u={email:$('uEmail').value.trim(),name:$('uName').value.trim(),role:$('uRole').value,contractor:$('uCon').value==='__o'?$('uConOther').value.trim().toUpperCase():$('uCon').value};
   if(!u.email||!u.name){alert(t('aNeed'));return}
   try{const r=await api('userSave',{user:u});users=r.users;renderUsers();clearUser()}catch(e){if(e.message!=='AUTH_REQUIRED')alert(e.message)}
 };
 $('uRows').addEventListener('click',async e=>{
   const ed=e.target.dataset.uedit,dl=e.target.dataset.udel;
-  if(ed){const u=users.find(x=>x.email===ed);if(!u)return;$('uEmail').value=u.email;$('uName').value=u.name;$('uRole').value=u.role;if(u.contractor)$('uCon').value=u.contractor;$('uCon').disabled=u.role!=='ic';window.scrollTo({top:0,behavior:'smooth'})}
+  if(ed){const u=users.find(x=>x.email===ed);if(!u)return;$('uEmail').value=u.email;$('uName').value=u.name;$('uRole').value=u.role;if(u.contractor){const k=[...$('uCon').options].some(o=>o.value===u.contractor&&o.value!=='__o');if(k){$('uCon').value=u.contractor;$('uConOther').value=''}else{$('uCon').value='__o';$('uConOther').value=u.contractor}}$('uCon').disabled=u.role!=='ic';uConShow();window.scrollTo({top:0,behavior:'smooth'})}
   if(dl&&confirm(t('aConfirm'))){try{const r=await api('userRemove',{email:dl});users=r.users;renderUsers()}catch(err){if(err.message!=='AUTH_REQUIRED')alert(err.message)}}
 });
 

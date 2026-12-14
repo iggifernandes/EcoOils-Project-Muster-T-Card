@@ -1,4 +1,4 @@
-var VERSION = '1.8.0'; // Muster T-Card backend - bump on every change
+var VERSION = '1.9.0'; // Muster T-Card backend - bump on every change
 /*
  * Muster T-Card backend (Google Apps Script; works standalone or attached to a Sheet -
  * setup() creates the "EcoOils Muster T-Card" Sheet if needed).
@@ -10,7 +10,7 @@ var VERSION = '1.8.0'; // Muster T-Card backend - bump on every change
 var SESSION_DAYS = 90;
 var OTP_SECONDS = 600;
 var MAX_PHOTO_CHARS = 600000;
-var IC_LIST = ['PT. WEN', 'PT. GSB', 'PT. PBS', 'PT. KKS']; // the only contractors an IC user can belong to
+var IC_LIST = ['PT. WEN', 'PT. GSB', 'PT. PBS', 'PT. KKS']; // the four main ICs (an admin can also add an IC user for another contractor)
 var FORM_URL = 'https://forms.cloud.microsoft/Pages/ResponsePage.aspx?id=a40AkITMGEmQzmejDWDyxXIx4zeLKi9OiBrNj_y0GZ9UMlU1OFVaRENUSUNYRVlIU005RkZSWUw4Mi4u&origin=QRCode'; // Microsoft Forms induction assessment
 var OWNER_EMAILS = ['ignatius.ambrosio@ecooils.com.my', 'iggifernandes@gmail.com']; // only these admins can see who created / last edited a card
 var HEAD = {
@@ -163,10 +163,10 @@ function requireAdmin_(user) {
 
 function userSave_(u) {
   var email = normEmail_(u.email), name = clean_(u.name, 40), role = u.role === 'admin' ? 'admin' : (u.role === 'trainer' ? 'trainer' : 'ic');
-  var contractor = role === 'ic' ? clean_(u.contractor, 26) : '';
+  var contractor = role === 'ic' ? clean_(u.contractor, 26).toUpperCase() : '';
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Enter a valid email address.');
   if (!name) throw new Error('Name is required.');
-  if (role === 'ic' && IC_LIST.indexOf(contractor) < 0) throw new Error('An IC user needs one contractor: ' + IC_LIST.join(', ') + '.');
+  if (role === 'ic' && !contractor) throw new Error('An IC user needs a contractor (choose one, or OTHER and type the company name).');
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
