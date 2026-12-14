@@ -39,6 +39,9 @@ button.btn.sm{padding:4px 8px;font-size:11px;margin:0}
 .chip{background:#fff;border:1px solid var(--line);padding:4px 10px;font-size:12px}
 .chip b{color:var(--red);font-size:15px;margin-left:4px}
 .chip.tot{background:var(--yellow);border-color:var(--yellow)}
+button.chip{font-family:inherit;color:inherit;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+button.chip:hover,button.chip.on{border-color:var(--red)}
+button.chip.on{box-shadow:inset 0 -2px 0 var(--red)}
 table{width:100%;border-collapse:collapse;font-size:13px}
 th{text-align:left;font-weight:500;color:var(--grey);text-transform:uppercase;font-size:11px;letter-spacing:.08em;border-bottom:2px solid var(--line);padding:5px}
 td{border-bottom:1px solid #eee;padding:5px;vertical-align:middle}
@@ -115,7 +118,7 @@ nav#tabs button.on{color:var(--red);border-bottom-color:var(--red)}
     <small data-i="sub">Live plant entry · Muster count</small>
   </div>
   <div class="topright">
-    <div class="ver">v2.3.3</div>
+    <div class="ver">v2.3.4</div>
     <div class="lang"><button data-l="en">EN</button><button data-l="id">ID</button><button data-l="ms">MS</button></div>
     <div class="ver" id="who"></div>
   </div>
@@ -265,7 +268,7 @@ nav#tabs button.on{color:var(--red);border-bottom-color:var(--red)}
 <div id="printArea"></div>
 
 <script>
-const VERSION='2.3.3';
+const VERSION='2.3.4';
 const API_URL='https://script.google.com/macros/s/AKfycbylLD6vdPWfkG-jFpBuVrCJ_Daf_DeRC7CWqS4pl2e1is6WNYHhu20Gn0KNlkvGE1NO/exec'; // Apps Script web app
 const I18N={
 en:{tabcards:'Cards',tabdash:'Dashboard',tabadmin:'Admin',dByCo:'Members by contractor',dByCraft:'Members by craft',dAttention:'Needs attention (missing photo or induction date)',dNone:'Nothing yet',dTotal:'Total cards',dPhoto:'With photo',dDate:'With induction date',dMissP:'no photo',dMissD:'no induction date',aAdd:'Add or edit a user',aEmail:'Email',aRole:'Role',aIC:'IC user',aAdmin:'Admin',aSave:'Save user',aUsers:'Users',aMembers:'Members',aNote:"IC users see and enter only their own contractor's members. Admins see everything. New users sign in with an emailed code.",aNeed:'Email and name are required.',aConfirm:'Remove this user?',loginhint:'Sign in with your email. We will send a 6-digit code.',sendcode:'Send code',signin:'Sign in',signout:'Sign out',codesent:'Code sent. Enter the 6 digits from your email.',saving:'Saving…',colt:'',title:'Muster T-Card',sub:'Live plant entry · Muster count',newcard:'Card details',name:'Name',craft:'Craft',contractor:'Contractor',other:'Other',idno:'Identity number',induct:'Live Plant induction completed',photo:'Photo',drophint:'Drag & drop a photo here, or tap +',save:'Save card',clear:'Clear form',geomt:'T-board geometry (cm)',gap:'Board slot gap',lam:'Lamination margin (each side)',ov:'Top bar overhang (each side)',clearance:'Total clearance in slot',barh:'Top bar height (paper)',stemh:'Stem height (paper)',preview:'Live preview (actual size when printed)',roster:'Cards & muster count',printcards:'Print T-cards (A4)',printmuster:'Print muster count sheet',export:'Export CSV',import:'Import CSV',induct2:'Induction',note:'Tick cards to print only those; with none ticked, all cards print. Print at 100% / Actual size, A4, margins none.',edit:'Edit',del:'Delete',total:'Total cards',needname:'Name, craft, contractor and ID number are required.',confirmdel:'Delete this card?',mt:'Muster count sheet',mdate:'Date',marea:'Area / Muster point',present:'Present',missing:'Missing',cardsissued:'Cards issued',counted:'Counted at muster point',cmp:'Checked by (HSSE / Marshal)',sign:'Signature',phone:'No mobile phones',ne:'No non-Ex items incl. lighters',smoke:'No smoking',block:'No smoking in Block 6A',tdim:'Stem',tdim2:'Top bar',fit:'Fits slot'},
@@ -403,16 +406,20 @@ function whoLine(c){if(!('createdBy' in c))return'';const f=x=>{const d=new Date
   const ed=c.updatedBy&&c.updatedBy!==c.createdBy?` · Last edited by ${esc(c.updatedBy)}${c.updatedAt?' · '+f(c.updatedAt):''}`:'';
   return `<div style="font-size:11px;color:var(--grey,#666);font-weight:300">${cr}${ed}</div>`}
 function indDone(idno){const k=nid(idno);return induction.some(i=>i.status==='completed'&&nid(i.idno)===k)}
+let cardFilter='';
 function renderRoster(){
   const by={}; cards.forEach(c=>{const k=c.contractorName||c.contractor||'—';by[k]=(by[k]||0)+1});
-  $('chips').innerHTML=`<span class="chip tot">${t('total')}<b>${cards.length}</b></span>`+Object.keys(by).map(k=>`<span class="chip">${esc(k)}<b>${by[k]}</b></span>`).join('');
-  $('rows').innerHTML=cards.map(c=>`<tr>
+  if(cardFilter&&!by[cardFilter])cardFilter='';
+  $('chips').innerHTML=`<button type="button" class="chip tot${cardFilter?'':' on'}" data-cf="">${t('total')}<b>${cards.length}</b></button>`+Object.keys(by).map(k=>`<button type="button" class="chip${cardFilter===k?' on':''}" data-cf="${esc(k)}">${esc(k)}<b>${by[k]}</b></button>`).join('');
+  const shown=cardFilter?cards.filter(c=>(c.contractorName||c.contractor||'—')===cardFilter):cards;
+  $('rows').innerHTML=shown.map(c=>`<tr>
     <td><input type="checkbox" class="sel" data-id="${c.id}" style="width:auto"></td>
     <td>${c.photo?`<img src="${c.photo}" data-peek="1">`:''}</td>
     <td><b>${esc(c.name)}</b>${API_URL&&c.verified!=='yes'&&!indDone(c.idno)?` <span class="st wait" title="${esc(t('unverTip'))}">${t('unver')}</span>`:''}${whoLine(c)}</td><td>${esc(c.craft)}</td><td>${esc(c.contractorName||c.contractor)}</td><td>${esc(c.idno)}</td><td>${fmtDate(c.date)}</td>
     <td style="white-space:nowrap"><button class="btn sm alt" data-edit="${c.id}">${t('edit')}</button> <button class="btn sm" data-del="${c.id}">${t('del')}</button></td></tr>`).join('');
   if(window.renderVerify)renderVerify();
 }
+$('chips').addEventListener('click',e=>{const b=e.target.closest('button[data-cf]');if(!b)return;cardFilter=b.dataset.cf;renderRoster()});
 function applyLang(){
   document.documentElement.lang=lang;
   document.querySelectorAll('[data-i]').forEach(e=>{const k=e.dataset.i;if(k==='clear'&&e.tagName==='LABEL')e.textContent=t('clearance');else e.textContent=t(k)});
@@ -673,11 +680,12 @@ function renderDash(){
     waiting=induction.filter(i=>i.status==='completed'&&!have.has(nid(i.idno))).length;
     cards.forEach(c=>{if(!done.has(nid(c.idno))&&c.verified!=='yes'){unver++;att.push(`<div class="att"><b>${esc(c.name)}</b> · ${esc(c.contractorName)} · <span>${t('dNoInd')}</span></div>`)}});
   }
-  $('dKpi').innerHTML=`<span class="chip tot">${t('dTotal')}<b>${cards.length}</b></span><span class="chip">${t('dPhoto')}<b>${ph}</b></span><span class="chip">${t('dDate')}<b>${dt}</b></span>`+(API_URL?`<span class="chip">${t('dInd')}<b>${waiting}</b></span><span class="chip">${t('dUnver')}<b>${unver}</b></span>`:'');
+  $('dKpi').innerHTML=`<button type="button" class="chip tot" data-goto="cards">${t('dTotal')}<b>${cards.length}</b></button><span class="chip">${t('dPhoto')}<b>${ph}</b></span><span class="chip">${t('dDate')}<b>${dt}</b></span>`+(API_URL?`<span class="chip">${t('dInd')}<b>${waiting}</b></span><span class="chip">${t('dUnver')}<b>${unver}</b></span>`:'');
   $('dCo').innerHTML=bars(by,colorFor);
   $('dCraft').innerHTML=bars(cr);
   $('dAtt').innerHTML=att.slice(0,40).join('')||`<div class="none">${t('dNone')}</div>`;
 }
+$('dKpi').addEventListener('click',e=>{if(e.target.closest('[data-goto=cards]')){cardFilter='';showTab('cards');renderRoster()}});
 async function loadUsers(){
   if(!API_URL||me.role!=='admin')return;
   try{const r=await api('users');users=r.users;renderUsers()}catch(e){if(e.message!=='AUTH_REQUIRED')alert(e.message)}
